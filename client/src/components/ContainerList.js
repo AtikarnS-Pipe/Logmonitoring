@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Play, Square, RefreshCw, Search, AlertCircle, Pause, RotateCcw, FileX, Clock } from 'lucide-react';
-import { dockerAPI } from '../services/api';
+import { Container, Play, Square, RefreshCw, Search, AlertCircle, Pause, RotateCcw, FileX, Clock, ArrowLeft } from 'lucide-react';
+import multiServerAPI from '../services/api';
 
-const ContainerList = ({ onContainerSelect }) => {
+const ContainerList = ({ onContainerSelect, server, onBack }) => {
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -10,13 +10,22 @@ const ContainerList = ({ onContainerSelect }) => {
   const [filter, setFilter] = useState('all'); // all, running, stopped
 
   useEffect(() => {
-    fetchContainers();
-  }, []);
+    if (server) {
+      fetchContainers();
+    }
+  }, [server]);
 
   const fetchContainers = async () => {
+    if (!server) {
+      setError('No server selected');
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
+      const dockerAPI = multiServerAPI.createDockerAPI(server.url);
       const response = await dockerAPI.getContainers();
       setContainers(response.data.data || []);
     } catch (err) {
@@ -106,14 +115,27 @@ const ContainerList = ({ onContainerSelect }) => {
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Docker Containers</h2>
-          <p className="text-gray-600 dark:text-gray-300 mt-1">All containers shown - running containers can be monitored</p>
+        <div className="flex items-center">
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="mr-4 p-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          )}
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Docker Containers</h2>
+            <p className="text-gray-600 dark:text-gray-300 mt-1">
+              {server ? `Server: ${server.name} (${server.url})` : 'Select a server to view containers'}
+            </p>
+          </div>
         </div>
         
         <button
           onClick={fetchContainers}
-          className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200"
+          disabled={!server}
+          className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
         >
           <RefreshCw className="h-4 w-4 mr-2" />
           Refresh

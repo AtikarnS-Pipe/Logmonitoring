@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const dockerService = require('../services/dockerService');
+const logMonitorService = require('../services/logMonitorService');
 
 // Get all containers
 router.get('/containers', async (req, res) => {
@@ -35,24 +36,7 @@ router.get('/containers/:id', async (req, res) => {
   }
 });
 
-// Discover API routes for a container
-router.post('/containers/:id/discover', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const containerDetails = await dockerService.getContainerDetails(id);
-    const discoveryResult = await dockerService.discoverApiRoutes(containerDetails);
-    
-    res.json({
-      success: true,
-      data: discoveryResult
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+
 
 // Get container logs
 router.get('/containers/:id/logs', async (req, res) => {
@@ -67,6 +51,141 @@ router.get('/containers/:id/logs', async (req, res) => {
         logs,
         timestamp: new Date().toISOString()
       }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Start log monitoring for a container
+router.post('/containers/:id/monitor/start', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await logMonitorService.startLogMonitoring(id, req.io);
+    
+    res.json({
+      success: true,
+      data: result,
+      message: `Started monitoring logs for container ${id}`
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Stop log monitoring for a container
+router.post('/containers/:id/monitor/stop', async (req, res) => {
+  try {
+    const { id } = req.params;
+    logMonitorService.stopLogMonitoring(id);
+    
+    res.json({
+      success: true,
+      message: `Stopped monitoring logs for container ${id}`
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get monitoring status for all containers
+router.get('/monitor/status', async (req, res) => {
+  try {
+    const activeMonitors = logMonitorService.getActiveMonitors();
+    res.json({
+      success: true,
+      data: {
+        activeContainers: activeMonitors.length,
+        containers: activeMonitors
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get monitoring status for a specific container
+router.get('/containers/:id/monitor/status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const isMonitoring = logMonitorService.isMonitoring(id);
+    const stats = logMonitorService.getHealthStats(id);
+    
+    res.json({
+      success: true,
+      data: {
+        containerId: id,
+        isMonitoring,
+        stats
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get log history for a container
+router.get('/containers/:id/monitor/logs', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { limit = 100 } = req.query;
+    const logs = logMonitorService.getLogHistory(id, parseInt(limit));
+    
+    res.json({
+      success: true,
+      data: logs
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get health statistics for a container
+router.get('/containers/:id/monitor/stats', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const stats = logMonitorService.getHealthStats(id);
+    
+    res.json({
+      success: true,
+      data: stats
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get API activity summary for a container
+router.get('/containers/:id/monitor/activity', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { minutes = 5 } = req.query;
+    const activity = logMonitorService.getApiActivitySummary(id, parseInt(minutes));
+    
+    res.json({
+      success: true,
+      data: activity
     });
   } catch (error) {
     res.status(500).json({

@@ -6,20 +6,23 @@ const path = require('path');
 require('dotenv').config();
 
 const dockerRoutes = require('./routes/docker');
-const monitorRoutes = require('./routes/monitor');
 const logMonitorService = require('./services/logMonitorService');
 
 const app = express();
 const server = http.createServer(app);
 const io = socketIo(server, {
   cors: {
-    origin: process.env.CLIENT_URL || "http://localhost:3001",
-    methods: ["GET", "POST"]
+    origin: "*", // Allow all origins for cross-domain deployment
+    methods: ["GET", "POST"],
+    credentials: true
   }
 });
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: "*", // Allow all origins for cross-domain deployment
+  credentials: true
+}));
 app.use(express.json());
 
 // Make io available to routes
@@ -28,9 +31,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// API Routes
+// API Routes - only Docker routes for container log monitoring
 app.use('/api/docker', dockerRoutes);
-app.use('/api/monitor', monitorRoutes);
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({
+    success: true,
+    message: 'Container Log Monitor API is running',
+    timestamp: new Date().toISOString(),
+    version: '1.0.0'
+  });
+});
 
 // Serve static files in production
 if (process.env.NODE_ENV === 'production') {
@@ -61,7 +73,7 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 5001;
 server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  console.log(`Container Log Monitor API running on port ${PORT}`);
 });
 
 // Graceful shutdown

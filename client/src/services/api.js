@@ -1,76 +1,148 @@
 import axios from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || '';
+// Factory function to create API instance for a specific server
+const createServerAPI = (serverUrl) => {
+  const api = axios.create({
+    baseURL: serverUrl,
+    timeout: 30000,
+  });
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 30000,
-});
+  // Add request interceptor for logging
+  api.interceptors.request.use(
+    (config) => {
+      console.log(`Making ${config.method?.toUpperCase()} request to ${serverUrl}${config.url}`);
+      return config;
+    },
+    (error) => {
+      return Promise.reject(error);
+    }
+  );
 
-// Add request interceptor for logging
-api.interceptors.request.use(
-  (config) => {
-    console.log(`Making ${config.method?.toUpperCase()} request to ${config.url}`);
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+  // Add response interceptor for error handling
+  api.interceptors.response.use(
+    (response) => {
+      return response;
+    },
+    (error) => {
+      console.error('API Error:', error.response?.data || error.message);
+      return Promise.reject(error);
+    }
+  );
 
-// Add response interceptor for error handling
-api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-  (error) => {
-    console.error('API Error:', error.response?.data || error.message);
-    return Promise.reject(error);
-  }
-);
-
-export const dockerAPI = {
-  // Get all containers
-  getContainers: () => api.get('/api/docker/containers'),
-  
-  // Get container details
-  getContainerDetails: (containerId) => api.get(`/api/docker/containers/${containerId}`),
-  
-  // Discover API routes for a container
-  discoverRoutes: (containerId) => api.post(`/api/docker/containers/${containerId}/discover`),
-  
-  // Get container logs
-  getContainerLogs: (containerId, tail = 100) => 
-    api.get(`/api/docker/containers/${containerId}/logs?tail=${tail}`),
+  return api;
 };
 
-export const logMonitorAPI = {
-  // Start log monitoring
-  startLogMonitoring: (containerId) =>
-    api.post(`/api/monitor/start/${containerId}`),
-  
-  // Stop log monitoring
-  stopLogMonitoring: (containerId) => api.post(`/api/monitor/stop/${containerId}`),
-  
-  // Get monitoring status
-  getMonitoringStatus: () => api.get('/api/monitor/status'),
-  
-  // Get container monitoring status
-  getContainerStatus: (containerId) => api.get(`/api/monitor/status/${containerId}`),
-  
-  // Get log history
-  getLogHistory: (containerId, limit = 100) => 
-    api.get(`/api/monitor/logs/${containerId}?limit=${limit}`),
-  
-  // Get health statistics
-  getHealthStats: (containerId) => api.get(`/api/monitor/stats/${containerId}`),
-  
-  // Get API activity summary
-  getApiActivity: (containerId, minutes = 5) => 
-    api.get(`/api/monitor/activity/${containerId}?minutes=${minutes}`),
-};
+// Multi-server API service
+export class MultiServerAPI {
+  constructor() {
+    this.serverAPIs = new Map(); // serverUrl -> api instance
+  }
 
-// Keep the old monitorAPI for backward compatibility during transition
-export const monitorAPI = logMonitorAPI;
+  // Add a server to the API service
+  addServer(serverUrl, name) {
+    const api = createServerAPI(serverUrl);
+    this.serverAPIs.set(serverUrl, { api, name });
+    return api;
+  }
 
-export default api; 
+  // Remove a server from the API service
+  removeServer(serverUrl) {
+    this.serverAPIs.delete(serverUrl);
+  }
+
+  // Get API instance for a server
+  getServerAPI(serverUrl) {
+    const serverData = this.serverAPIs.get(serverUrl);
+    return serverData ? serverData.api : null;
+  }
+
+  // Get all servers
+  getServers() {
+    return Array.from(this.serverAPIs.entries()).map(([url, data]) => ({
+      url,
+      name: data.name
+    }));
+  }
+
+  // Test server connection
+  async testServer(serverUrl) {
+    try {
+      const api = this.getServerAPI(serverUrl) || createServerAPI(serverUrl);
+      const response = await api.get('/api/health');
+      return {
+        success: true,
+        data: response.data,
+        message: 'Server is reachable'
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message,
+        message: 'Server is not reachable'
+      };
+    }
+  }
+
+  // Docker API methods for a specific server
+  createDockerAPI(serverUrl) {
+    const api = this.getServerAPI(serverUrl);
+    if (!api) {
+      throw new Error(`Server ${serverUrl} not found`);
+    }
+
+    return {
+      // Get all containers
+      getContainers: () => api.get('/api/docker/containers'),
+      
+      // Get container details
+      getContainerDetails: (containerId) => api.get(`/api/docker/containers/${containerId}`),
+      
+      // Get container logs
+      getContainerLogs: (containerId, tail = 100) => 
+        api.get(`/api/docker/containers/${containerId}/logs?tail=${tail}`),
+
+      // Start log monitoring
+      startLogMonitoring: (containerId) =>
+        api.post(`/api/docker/containers/${containerId}/monitor/start`),
+      
+      // Stop log monitoring
+      stopLogMonitoring: (containerId) => 
+        api.post(`/api/docker/containers/${containerId}/monitor/stop`),
+      
+      // Get monitoring status
+      getMonitoringStatus: () => api.get('/api/docker/monitor/status'),
+      
+      // Get container monitoring status
+      getContainerStatus: (containerId) => 
+        api.get(`/api/docker/containers/${containerId}/monitor/status`),
+      
+      // Get log history
+      getLogHistory: (containerId, limit = 100) => 
+        api.get(`/api/docker/containers/${containerId}/monitor/logs?limit=${limit}`),
+      
+      // Get health statistics
+      getHealthStats: (containerId) => 
+        api.get(`/api/docker/containers/${containerId}/monitor/stats`),
+      
+      // Get API activity summary
+      getApiActivity: (containerId, minutes = 5) => 
+        api.get(`/api/docker/containers/${containerId}/monitor/activity?minutes=${minutes}`),
+    };
+  }
+}
+
+// Create singleton instance
+const multiServerAPI = new MultiServerAPI();
+
+// Backward compatibility - create default API if no servers are configured
+const DEFAULT_SERVER_URL = process.env.REACT_APP_API_URL || '';
+if (DEFAULT_SERVER_URL) {
+  multiServerAPI.addServer(DEFAULT_SERVER_URL, 'Default Server');
+}
+
+// Export backward compatible API for legacy code
+export const dockerAPI = DEFAULT_SERVER_URL ? multiServerAPI.createDockerAPI(DEFAULT_SERVER_URL) : null;
+export const logMonitorAPI = dockerAPI; // Alias for backward compatibility
+export const monitorAPI = dockerAPI; // Alias for backward compatibility
+
+export default multiServerAPI; 

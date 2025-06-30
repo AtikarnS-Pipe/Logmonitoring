@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Activity, AlertTriangle, CheckCircle, Clock, Terminal, Star } from 'lucide-react';
-import { logMonitorAPI } from '../services/api';
+import multiServerAPI from '../services/api';
 import socketService from '../services/socketService';
 
 // Global tracking to prevent multiple instances
 let globalActiveContainer = null;
 
-const LogMonitoringDashboard = ({ container, onBack, onAddToFavorites, onRemoveFromFavorites, isFavorite }) => {
+const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, onRemoveFromFavorites, isFavorite }) => {
   const [logHistory, setLogHistory] = useState([]);
   const [healthStats, setHealthStats] = useState(null);
   const [error, setError] = useState(null);
@@ -20,7 +20,12 @@ const LogMonitoringDashboard = ({ container, onBack, onAddToFavorites, onRemoveF
     // If another container is being monitored globally, stop it first
     if (globalActiveContainer && globalActiveContainer !== currentContainerId) {
       console.log(`🛑 STOPPING GLOBAL MONITORING for: ${globalActiveContainer}`);
-      logMonitorAPI.stopLogMonitoring(globalActiveContainer).catch(console.error);
+      try {
+        const dockerAPI = multiServerAPI.createDockerAPI(server.url);
+        dockerAPI.stopLogMonitoring(globalActiveContainer).catch(console.error);
+      } catch (err) {
+        console.error('Error stopping previous monitoring:', err);
+      }
     }
     
     // Set this as the global active container
@@ -63,7 +68,8 @@ const LogMonitoringDashboard = ({ container, onBack, onAddToFavorites, onRemoveF
         await new Promise(resolve => setTimeout(resolve, 500));
         
         console.log(`🚀 STARTING API CALL for container: ${currentContainerId}`);
-        await logMonitorAPI.startLogMonitoring(currentContainerId);
+        const dockerAPI = multiServerAPI.createDockerAPI(server.url);
+        await dockerAPI.startLogMonitoring(currentContainerId);
         console.log(`✅ API CALL SUCCESS for container: ${currentContainerId}`);
       } catch (err) {
         console.error('❌ API CALL FAILED:', err);
@@ -82,7 +88,12 @@ const LogMonitoringDashboard = ({ container, onBack, onAddToFavorites, onRemoveF
         console.log(`🛑 CLEANING UP GLOBAL ACTIVE CONTAINER: ${currentContainerId}`);
         globalActiveContainer = null;
         socketService.off('log-update');
-        logMonitorAPI.stopLogMonitoring(currentContainerId).catch(console.error);
+        try {
+          const dockerAPI = multiServerAPI.createDockerAPI(server.url);
+          dockerAPI.stopLogMonitoring(currentContainerId).catch(console.error);
+        } catch (err) {
+          console.error('Error stopping monitoring during cleanup:', err);
+        }
       } else {
         console.log(`⏭️  SKIPPING CLEANUP: not global active container`);
       }
@@ -134,7 +145,10 @@ const LogMonitoringDashboard = ({ container, onBack, onAddToFavorites, onRemoveF
             <div>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Log Monitoring Dashboard</h2>
               <p className="text-gray-600 dark:text-gray-300">
-                {container.name} - Analyzing container logs for API health
+                {container.name} - {server.name} ({server.url})
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Analyzing container logs for API health indicators
               </p>
             </div>
           </div>
