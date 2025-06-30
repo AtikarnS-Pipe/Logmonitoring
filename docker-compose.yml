@@ -5,7 +5,7 @@ services:
     build: .
     container_name: container-log-monitor
     ports:
-      - "5555:5001"
+      - "${PORT}:5001"
     volumes:
       # Mount Docker socket to allow container monitoring
       - /var/run/docker.sock:/var/run/docker.sock:ro
