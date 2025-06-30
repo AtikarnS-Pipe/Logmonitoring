@@ -159,12 +159,90 @@ services:
       - NODE_ENV=production
 ```
 
+## Quick Deploy
+
+Use the deployment script for easy setup:
+
+```bash
+# Make script executable
+chmod +x scripts/deploy.sh
+
+# Deploy with default settings (port 5001)
+./scripts/deploy.sh
+
+# Deploy with custom port
+PORT=8080 ./scripts/deploy.sh
+```
+
+## Troubleshooting
+
+### Docker Socket Permission Error
+
+If you see `Error: connect EACCES /var/run/docker.sock`, try these solutions:
+
+**Option 1: Use the deployment script (Recommended)**
+```bash
+./scripts/deploy.sh
+```
+
+**Option 2: Fix permissions manually**
+```bash
+# On Linux/macOS
+sudo chmod 666 /var/run/docker.sock
+
+# Or add your user to docker group
+sudo usermod -aG docker $USER
+newgrp docker
+```
+
+**Option 3: Run without Docker Compose**
+```bash
+# Build the image
+docker build -t container-log-monitor .
+
+# Run with proper Docker socket access
+docker run -d \
+  --name container-log-monitor \
+  -p 5001:5001 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  --privileged \
+  container-log-monitor
+```
+
+### Common Issues
+
+1. **Port already in use**
+   ```bash
+   # Check what's using the port
+   lsof -i :5001
+   
+   # Use different port
+   PORT=8080 ./scripts/deploy.sh
+   ```
+
+2. **Docker not running**
+   ```bash
+   # Start Docker daemon
+   sudo systemctl start docker  # Linux
+   # or open Docker Desktop on macOS/Windows
+   ```
+
+3. **Container can't access Docker socket**
+   ```bash
+   # Check Docker socket permissions
+   ls -la /var/run/docker.sock
+   
+   # Fix permissions (Linux)
+   sudo chmod 666 /var/run/docker.sock
+   ```
+
 ## Security Considerations
 
 - The backend requires access to Docker socket (`/var/run/docker.sock`)
 - Use HTTPS in production
 - Consider implementing authentication for production deployments
 - Restrict network access to backend APIs
+- The container runs with elevated privileges to access Docker socket
 
 ## Development
 

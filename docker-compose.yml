@@ -1,14 +1,11 @@
-version: '3.8'
-
 services:
   container-log-monitor:
     build: .
     container_name: container-log-monitor
     ports:
-      - "${PORT}:5001"
+      - "${PORT:-5001}:5001"
     volumes:
-      # Mount Docker socket to allow container monitoring
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - NODE_ENV=production
       - PORT=5001

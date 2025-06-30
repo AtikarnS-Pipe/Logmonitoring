@@ -35,38 +35,32 @@ COPY server/ ./server/
 # Stage 3: Production image
 FROM node:18-alpine
 
-# Install Docker CLI (needed for container monitoring)
-RUN apk add --no-cache docker-cli
+# Install required packages
+RUN apk add --no-cache curl shadow
 
-# Create app directory
+# Set working directory
 WORKDIR /app
 
-# Copy server dependencies and code from server-builder stage
-COPY --from=server-builder /app/node_modules ./node_modules
-COPY --from=server-builder /app/server ./server
-COPY --from=server-builder /app/package*.json ./
+# Copy package files
+COPY package*.json ./
+COPY server/package*.json ./server/
 
-# Copy built React client from client-builder stage
-COPY --from=client-builder /app/client/build ./client/build
+# Install dependencies
+RUN npm ci --only=production
 
-# Create a non-root user
-RUN addgroup -g 1001 -S nodejs
-RUN adduser -S nodejs -u 1001
+# Copy server source code
+COPY server/ ./server/
 
-# Change ownership of the app directory
-RUN chown -R nodejs:nodejs /app
-USER nodejs
+# Copy startup script
+COPY scripts/start.sh /usr/local/bin/start.sh
+RUN chmod +x /usr/local/bin/start.sh
 
-# Expose the port
+# Expose port
 EXPOSE 5001
 
-# Health check
+# Add health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD curl -f http://localhost:5001/api/health || exit 1
 
-# Set environment variables
-ENV NODE_ENV=production
-ENV PORT=5001
-
-# Start the application
-CMD ["node", "server/index.js"] 
+# Use startup script that handles Docker socket permissions
+CMD ["/usr/local/bin/start.sh"] 
