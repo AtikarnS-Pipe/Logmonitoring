@@ -15,7 +15,7 @@ services:
       - monitoring
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "sh", "-c", "curl -f http://localhost:${API_PORT:-5001}/api/health"]
+      test: ["CMD", "sh", "-c", "curl -f ${HOST:-0.0.0.0}:${API_PORT:-5001}/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -31,14 +31,14 @@ services:
       - "${FRONTEND_PORT:-3000}:80"
     environment:
       - NODE_ENV=production
-      - REACT_APP_API_URL=http://localhost:${API_PORT:-5001}
+      - REACT_APP_API_URL=${HOST:-0.0.0.0}:${API_PORT:-5001}
     networks:
       - monitoring
     restart: unless-stopped
     depends_on:
       - api-service
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      test: ["CMD", "curl", "-f", "${HOST:-0.0.0.0}:80"]
       interval: 30s
       timeout: 10s
       retries: 3
