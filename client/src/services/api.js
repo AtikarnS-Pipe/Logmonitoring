@@ -127,6 +127,22 @@ export class MultiServerAPI {
       // Get API activity summary
       getApiActivity: (containerId, minutes = 5) => 
         api.get(`/api/docker/containers/${containerId}/monitor/activity?minutes=${minutes}`),
+
+      // Force stop monitoring (clears locks)
+      forceStopLogMonitoring: (containerId) =>
+        api.post(`/api/docker/containers/${containerId}/monitor/force-stop`),
+
+      // Get detailed monitoring status including locks
+      getDetailedMonitoringStatus: () => 
+        api.get('/api/docker/monitor/status/detailed'),
+
+      // Clear all locks (emergency use)
+      clearAllLocks: () => 
+        api.post('/api/docker/monitor/clear-locks'),
+
+      // Check lock status for specific container
+      getLockStatus: (containerId) =>
+        api.get(`/api/docker/containers/${containerId}/monitor/lock-status`),
     };
   }
 }

@@ -17,12 +17,21 @@ class LogMonitorService {
       
       // Check if this container is already being processed (lock mechanism)
       if (this.streamLocks.has(containerId)) {
-        console.log(`🔒 CONTAINER LOCKED: ${containerId} - rejecting duplicate request`);
-        throw new Error(`Container ${containerId} is already being processed`);
+        const lockTime = this.streamLocks.get(containerId);
+        const lockAge = Date.now() - lockTime;
+        
+        // If lock is older than 30 seconds, consider it stale and clear it
+        if (lockAge > 30000) {
+          console.log(`🕐 STALE LOCK DETECTED: ${containerId} (${lockAge}ms old) - clearing stale lock`);
+          this.streamLocks.delete(containerId);
+        } else {
+          console.log(`🔒 CONTAINER LOCKED: ${containerId} - rejecting duplicate request (lock age: ${lockAge}ms)`);
+          throw new Error(`Container ${containerId} is already being processed (try again in a few seconds)`);
+        }
       }
       
-      // Set lock to prevent duplicate processing
-      this.streamLocks.set(containerId, true);
+      // Set lock with timestamp to prevent duplicate processing
+      this.streamLocks.set(containerId, Date.now());
       console.log(`🔐 LOCK SET for container: ${containerId}`);
       
       console.log(`Active streams before start:`, Array.from(this.activeStreams.keys()));
@@ -331,6 +340,53 @@ class LogMonitorService {
     }
     this.logHistory.clear();
     this.healthStats.clear();
+    this.streamLocks.clear(); // Clear all locks
+  }
+
+  // Force stop and cleanup for a specific container (clears locks)
+  forceStopMonitoring(containerId) {
+    console.log(`🔨 FORCE STOPPING monitoring for container: ${containerId}`);
+    
+    // Stop normal monitoring
+    this.stopLogMonitoring(containerId);
+    
+    // Force clear lock
+    if (this.streamLocks.has(containerId)) {
+      this.streamLocks.delete(containerId);
+      console.log(`🔓 FORCE CLEARED LOCK for container: ${containerId}`);
+    }
+    
+    // Clear all data for this container
+    this.logHistory.delete(containerId);
+    this.healthStats.delete(containerId);
+    this.requestGroups.delete(containerId);
+    this.requestCounter.delete(containerId);
+    
+    console.log(`✅ Force cleanup completed for container: ${containerId}`);
+  }
+
+  // Get detailed status including locks
+  getDetailedStatus() {
+    return {
+      activeStreams: Array.from(this.activeStreams.keys()),
+      lockedContainers: Array.from(this.streamLocks.keys()),
+      monitoredContainers: Array.from(this.logHistory.keys()),
+      totalLocks: this.streamLocks.size,
+      totalActiveStreams: this.activeStreams.size
+    };
+  }
+
+  // Clear all locks (useful for debugging)
+  clearAllLocks() {
+    const lockedContainers = Array.from(this.streamLocks.keys());
+    this.streamLocks.clear();
+    console.log(`🧹 CLEARED ALL LOCKS for containers: ${lockedContainers.join(', ')}`);
+    return lockedContainers;
+  }
+
+  // Check if container is locked
+  isLocked(containerId) {
+    return this.streamLocks.has(containerId);
   }
 
   // Get recent API activity summary

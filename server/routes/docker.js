@@ -195,4 +195,81 @@ router.get('/containers/:id/monitor/activity', async (req, res) => {
   }
 });
 
+// Force stop monitoring for a container (clears locks)
+router.post('/containers/:id/monitor/force-stop', async (req, res) => {
+  try {
+    const { id } = req.params;
+    logMonitorService.forceStopMonitoring(id);
+    
+    res.json({
+      success: true,
+      message: `Force stopped monitoring and cleared locks for container ${id}`
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get detailed monitoring status including locks
+router.get('/monitor/status/detailed', async (req, res) => {
+  try {
+    const detailedStatus = logMonitorService.getDetailedStatus();
+    res.json({
+      success: true,
+      data: detailedStatus
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Clear all locks (emergency use)
+router.post('/monitor/clear-locks', async (req, res) => {
+  try {
+    const clearedContainers = logMonitorService.clearAllLocks();
+    res.json({
+      success: true,
+      message: `Cleared locks for ${clearedContainers.length} containers`,
+      data: {
+        clearedContainers: clearedContainers
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Check if specific container is locked
+router.get('/containers/:id/monitor/lock-status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const isLocked = logMonitorService.isLocked(id);
+    const isMonitoring = logMonitorService.isMonitoring(id);
+    
+    res.json({
+      success: true,
+      data: {
+        containerId: id,
+        isLocked: isLocked,
+        isMonitoring: isMonitoring,
+        canStart: !isLocked && !isMonitoring
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 module.exports = router; 
