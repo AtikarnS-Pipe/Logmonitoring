@@ -10,23 +10,35 @@ A real-time Docker container log monitoring system with API health analysis and 
 
 ## 🚀 **Quick Start**
 
-### **API-Only Deployment (Recommended)**
+### **Full-Stack Deployment (Frontend + API)**
+
+Deploy both frontend and API services together:
+
+```bash
+# Clone and deploy with default ports
+git clone <repository>
+cd API_monitor
+
+# Deploy with default ports (API: 5001, Frontend: 3000)
+./scripts/deploy-full-stack.sh
+
+# Deploy with custom ports
+./scripts/deploy-full-stack.sh 8080 3001
+```
+
+### **API-Only Deployment**
 
 Deploy just the backend API on any port:
 
 ```bash
-# Clone and deploy on port 5555
-git clone <repository>
-cd API_monitor
-
 # Deploy on custom port
-PORT=5555 docker compose up -d
+API_PORT=5555 docker compose up -d api-service
 
 # Or use the deployment script
 ./scripts/deploy-api-only.sh 5555
 ```
 
-### **Frontend Deployment (Separate)**
+### **Frontend-Only Deployment (Separate)**
 
 Run the frontend locally or deploy it separately:
 
@@ -42,35 +54,58 @@ The frontend can connect to multiple backend servers through the server manageme
 
 ### **Environment Variables**
 
-The system is controlled by the `PORT` environment variable:
+The system supports separate configuration for frontend and API services:
 
 ```bash
-# Deploy on port 5555
-PORT=5555 docker compose up -d
+# Full-stack deployment
+API_PORT=5001 FRONTEND_PORT=3000 docker compose up -d
 
-# Deploy on port 8080
-PORT=8080 docker compose up -d
+# API-only deployment
+API_PORT=8080 docker compose up -d api-service
 
-# Default port (5001)
+# Frontend-only deployment
+FRONTEND_PORT=3001 docker compose up -d frontend-service
+```
+
+### **Docker Compose Services**
+
+The `docker-compose.yml` includes two services:
+
+- **`api-service`**: Backend API (Node.js + Socket.IO)
+- **`frontend-service`**: Frontend (React + Nginx)
+
+```bash
+# Start both services
 docker compose up -d
+
+# Start only API service
+docker compose up -d api-service
+
+# Start only frontend service  
+docker compose up -d frontend-service
 ```
 
 ### **Production Setup**
 
-1. **Create `.env` file** (optional):
+1. **Create `.env` file** (copy from example):
    ```bash
-   echo 'PORT=5555' > .env
-   echo 'NODE_ENV=production' >> .env
+   cp docker-compose.env.example .env
+   # Edit .env with your preferred ports
    ```
 
-2. **Deploy the API**:
+2. **Deploy services**:
    ```bash
-   docker compose up -d
+   # Full-stack deployment
+   ./scripts/deploy-full-stack.sh
+   
+   # Or manually with docker compose
+   docker compose up -d --build
    ```
 
-3. **Configure your domain**:
-   - Point your domain to the server port (e.g., `demo.tcctech.uk:5555`)
-   - Set up reverse proxy if needed
+3. **Configure your domains**:
+   - **Frontend**: Point your domain to the frontend port (e.g., `app.example.com:3000`)
+   - **API**: Point your API domain to the API port (e.g., `api.example.com:5001`)
+   - Set up reverse proxy/load balancer if needed
 
 ## 📋 **API Endpoints**
 
@@ -153,11 +188,16 @@ For optimal performance with Cloudflare:
 
 ```
 API_monitor/
-├── server/          # Backend API (Node.js + Socket.IO)
-├── client/          # Frontend (React)
-├── scripts/         # Deployment and diagnostic tools
-├── docker-compose.yml  # API-only deployment
-└── docs/           # Documentation
+├── server/                    # Backend API (Node.js + Socket.IO)
+├── client/                    # Frontend (React)
+│   ├── Dockerfile            # Frontend container build
+│   └── nginx.conf            # Nginx configuration
+├── scripts/                   # Deployment and diagnostic tools
+│   ├── deploy-full-stack.sh  # Full-stack deployment
+│   └── deploy-api-only.sh    # API-only deployment
+├── docker-compose.yml         # Multi-service deployment
+├── docker-compose.env.example # Environment variables example
+└── docs/                     # Documentation
 ```
 
 ## 🔧 **Troubleshooting**

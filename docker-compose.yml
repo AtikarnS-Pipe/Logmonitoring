@@ -1,20 +1,44 @@
 services:
-  container-log-monitor:
+  # API Service (Backend)
+  api-service:
     build: .
-    container_name: container-log-monitor
+    container_name: container-log-monitor-api
     ports:
-      - "${PORT:-5001}:${PORT:-5001}"
+      - "${API_PORT:-5001}:5001"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - NODE_ENV=production
-      - PORT=${PORT:-5001}
-      - HOST=${HOST:-0.0.0.0}
+      - PORT=5001
+      - HOST=0.0.0.0
     networks:
       - monitoring
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "sh", "-c", "curl -f http://localhost:$${PORT}/api/health"]
+      test: ["CMD", "sh", "-c", "curl -f http://localhost:5001/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Frontend Service (React + Nginx)
+  frontend-service:
+    build: 
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: container-log-monitor-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    environment:
+      - NODE_ENV=production
+      - REACT_APP_API_URL=http://localhost:${API_PORT:-5001}
+    networks:
+      - monitoring
+    restart: unless-stopped
+    depends_on:
+      - api-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
       interval: 30s
       timeout: 10s
       retries: 3

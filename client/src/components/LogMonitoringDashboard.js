@@ -11,6 +11,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
   const [healthStats, setHealthStats] = useState(null);
   const [error, setError] = useState(null);
   const logContainerRef = useRef(null);
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
     const currentContainerId = container.id;
@@ -125,9 +126,24 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
     }
   };
 
+  // Filter functionality
+  const handleFilterClick = (filterType) => {
+    if (filter === filterType) {
+      // If same filter is clicked, clear the filter
+      setFilter('');
+    } else {
+      // Set new filter
+      setFilter(filterType);
+    }
+  };
 
-
-
+  // Get filtered logs based on current filter
+  const getFilteredLogs = () => {
+    if (!filter) {
+      return logHistory;
+    }
+    return logHistory.filter(log => log.healthStatus === filter);
+  };
 
   const handleFavoriteToggle = () => {
     if (isFavorite) {
@@ -192,7 +208,15 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
 
         {healthStats && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div 
+              onClick={() => handleFilterClick('healthy')}
+              className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
+                filter === 'healthy' 
+                  ? 'bg-green-50 dark:bg-green-900/30 border-green-300 dark:border-green-600 ring-2 ring-green-500 dark:ring-green-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-green-300 dark:hover:border-green-600'
+              }`}
+              title="Click to filter healthy logs only"
+            >
               <div className="flex items-center">
                 <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900">
                   <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400" />
@@ -206,7 +230,15 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div 
+              onClick={() => handleFilterClick('warning')}
+              className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
+                filter === 'warning' 
+                  ? 'bg-yellow-50 dark:bg-yellow-900/30 border-yellow-300 dark:border-yellow-600 ring-2 ring-yellow-500 dark:ring-yellow-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-yellow-300 dark:hover:border-yellow-600'
+              }`}
+              title="Click to filter warning logs only"
+            >
               <div className="flex items-center">
                 <div className="p-2 rounded-lg bg-yellow-100 dark:bg-yellow-900">
                   <Clock className="h-6 w-6 text-yellow-600 dark:text-yellow-400" />
@@ -220,7 +252,15 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div 
+              onClick={() => handleFilterClick('error')}
+              className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
+                filter === 'error' 
+                  ? 'bg-red-50 dark:bg-red-900/30 border-red-300 dark:border-red-600 ring-2 ring-red-500 dark:ring-red-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-red-300 dark:hover:border-red-600'
+              }`}
+              title="Click to filter error logs only"
+            >
               <div className="flex items-center">
                 <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900">
                   <AlertTriangle className="h-6 w-6 text-red-600 dark:text-red-400" />
@@ -234,7 +274,15 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div 
+              onClick={() => handleFilterClick('')}
+              className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
+                filter === '' 
+                  ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-600 ring-2 ring-blue-500 dark:ring-blue-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600'
+              }`}
+              title="Click to show all logs (clear filter)"
+            >
               <div className="flex items-center">
                 <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
                   <Activity className="h-6 w-6 text-blue-600 dark:text-blue-400" />
@@ -253,12 +301,38 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
 
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
         <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-center">
-            <Terminal className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Live Log Stream</h3>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center">
+              <Terminal className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-2" />
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Live Log Stream</h3>
+              {filter && (
+                <span className={`ml-3 px-3 py-1 rounded-full text-xs font-medium ${
+                  filter === 'healthy' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
+                  filter === 'warning' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
+                  filter === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' :
+                  'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
+                }`}>
+                  Filtered: {filter} ({getFilteredLogs().length})
+                </span>
+              )}
+            </div>
+            {filter && (
+              <button
+                onClick={() => setFilter('')}
+                className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                title="Clear filter"
+              >
+                Clear Filter ×
+              </button>
+            )}
           </div>
           <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
             Real-time analysis of container logs for API health indicators
+            {filter && (
+              <span className="ml-2 text-xs">
+                • Showing {filter} logs only
+              </span>
+            )}
           </p>
         </div>
         <div className="p-6">
@@ -266,16 +340,16 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
             ref={logContainerRef}
             className="bg-gray-900 rounded-lg p-4 h-96 overflow-y-auto font-mono text-sm"
           >
-            {logHistory.length === 0 ? (
+            {getFilteredLogs().length === 0 ? (
               <div className="text-gray-400 text-center py-8">
                 <Terminal className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p>No logs available</p>
+                <p>{filter ? `No ${filter} logs found` : 'No logs available'}</p>
                 <p className="text-xs mt-1">
-                  Waiting for log data...
+                  {filter ? `Try a different filter or wait for more data...` : 'Waiting for log data...'}
                 </p>
               </div>
             ) : (
-              logHistory.map((log, index) => (
+              getFilteredLogs().map((log, index) => (
                 <div key={`${log.timestamp}-${index}`} className="mb-2 p-2 rounded bg-gray-800 border-l-4 border-blue-500">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
