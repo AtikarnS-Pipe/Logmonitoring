@@ -165,22 +165,27 @@ class DockerService {
         // Split on control characters and newlines
         const potentialLines = rawData.split(/[\u0000-\u001F\u007F-\u009F\n\r]+/).filter(line => line.trim());
         
-        // Filter for lines that start with Docker timestamp pattern
-        const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z/;
-        const logLines = potentialLines.filter(line => timestampPattern.test(line.trim()));
+        // More flexible timestamp pattern - looks for timestamp anywhere in the line
+        const timestampPattern = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z/;
+        const logLines = potentialLines.filter(line => timestampPattern.test(line));
         
         console.log(`📝 FOUND ${logLines.length} VALID LOG LINES out of ${potentialLines.length} potential lines`);
         
         if (logLines.length > 0) {
           // Process each individual log line
           logLines.forEach((logLine, index) => {
-            console.log(`📄 LOG LINE ${index + 1}: ${logLine.substring(0, 80)}...`);
-            callback(logLine.trim());
+            // Clean the line by removing any leading non-printable characters
+            const cleanedLine = logLine.replace(/^[^\x20-\x7E]*/, '').trim();
+            console.log(`📄 LOG LINE ${index + 1}: ${cleanedLine.substring(0, 80)}...`);
+            callback(cleanedLine);
           });
         } else {
-          // Fallback: use original approach
-          console.log(`⚠️  FALLBACK: No valid log lines found, using raw chunk`);
-          callback(rawData.trim());
+          // Fallback: clean and use the raw data
+          const cleanedData = rawData.replace(/^[^\x20-\x7E]*/, '').trim();
+          console.log(`⚠️  FALLBACK: No valid log lines found, using cleaned raw chunk: ${cleanedData.substring(0, 50)}...`);
+          if (cleanedData) {
+            callback(cleanedData);
+          }
         }
       });
 
@@ -202,11 +207,19 @@ class DockerService {
 
   analyzeLogForApiHealth(logLine) {
     // Extract Docker timestamp from the log line (format: 2025-06-29T16:33:53.236936083Z)
-    const dockerTimestampMatch = logLine.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
+    // Look for timestamp anywhere in the line, not just at the beginning
+    const dockerTimestampMatch = logLine.match(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
     const dockerTimestamp = dockerTimestampMatch ? dockerTimestampMatch[1] : null;
     
-    // Clean log line by removing the Docker timestamp prefix
-    const cleanLogLine = dockerTimestamp ? logLine.replace(dockerTimestampMatch[0], '').trim() : logLine.trim();
+    // Clean log line by removing the Docker timestamp and any leading characters
+    let cleanLogLine = logLine;
+    if (dockerTimestamp) {
+      // Remove everything up to and including the timestamp
+      cleanLogLine = logLine.replace(/^.*?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)\s*/, '').trim();
+    } else {
+      // Remove any leading non-printable characters
+      cleanLogLine = logLine.replace(/^[^\x20-\x7E]*/, '').trim();
+    }
     
     const analysis = {
       timestamp: dockerTimestamp || new Date().toISOString(), // Use Docker timestamp if available
@@ -217,6 +230,13 @@ class DockerService {
       healthStatus: 'unknown',
       indicators: []
     };
+
+    // Debug timestamp extraction
+    if (dockerTimestamp) {
+      console.log(`🕐 EXTRACTED TIMESTAMP: ${dockerTimestamp} | CLEAN LOG: ${cleanLogLine.substring(0, 50)}...`);
+    } else {
+      console.log(`⚠️  NO TIMESTAMP FOUND in: ${logLine.substring(0, 50)}...`);
+    }
 
     // Extract HTTP status code first (more specific patterns) - use clean log line
     let httpStatus = null;
