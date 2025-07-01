@@ -51,23 +51,26 @@ class SocketService {
       return;
     }
 
-    // Smart URL conversion for WebSocket compatibility
-    const wsUrl = this.convertToWebSocketUrl(url);
-    console.log(`SocketService: Connecting to ${wsUrl} (original: ${url})`);
+    // For production WSS, let Socket.IO handle protocol detection automatically
+    console.log(`SocketService: Connecting to ${url}`);
     
-    const socket = io(wsUrl, {
+    const socket = io(url, {
       autoConnect: true,
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionAttempts: 5,
       maxReconnectionAttempts: 5,
-      // Cloudflare-specific configurations for better compatibility
+      // For WSS/HTTPS compatibility
       transports: ['websocket', 'polling'], // Prefer WebSocket, fallback to polling
       forceNew: true,
       timeout: 10000,
-      // Additional Cloudflare optimizations
+      // WSS-specific optimizations
       upgrade: true,
       rememberUpgrade: true,
+      // Force secure connection for HTTPS sites
+      secure: window.location.protocol === 'https:',
+      // Allow self-signed certificates in development
+      rejectUnauthorized: process.env.NODE_ENV === 'production',
     });
 
     socket.on('connect', () => {

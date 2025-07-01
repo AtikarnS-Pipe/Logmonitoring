@@ -14,6 +14,17 @@ const io = socketIo(server, {
     origin: "*", // Allow all origins for cross-domain deployment
     methods: ["GET", "POST"],
     credentials: true
+  },
+  // WSS/Production optimizations
+  transports: ['websocket', 'polling'],
+  allowEIO3: true, // Backward compatibility
+  pingTimeout: 60000,
+  pingInterval: 25000,
+  // Handle reverse proxy headers for WSS
+  allowRequest: (req, callback) => {
+    // Allow all connections but log for debugging
+    console.log('Socket.IO connection attempt from:', req.headers.origin || 'unknown origin');
+    callback(null, true);
   }
 });
 
