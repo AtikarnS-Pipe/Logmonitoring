@@ -1,278 +1,185 @@
 # Container Log Monitor
 
-A full-stack application for monitoring Docker container logs across multiple servers. The frontend can connect to multiple backend instances deployed on different servers to provide centralized log monitoring.
+A real-time Docker container log monitoring system with API health analysis and multi-server management.
 
-## Architecture
+## 🎯 **Architecture**
 
-- **Backend**: Standalone API service that monitors Docker container logs on a server
-- **Frontend**: Web application that can connect to multiple backend servers
-- **Hierarchy**: Server → Container → Logs
+- **Backend API**: Standalone container log monitoring service  
+- **Frontend**: Separate deployment that connects to multiple backend servers
+- **Multi-Server**: Deploy backends on different servers, manage all from one frontend
 
-## Features
+## 🚀 **Quick Start**
 
-- **Multi-server support**: Connect to multiple backend servers from a single frontend
-- **Real-time log monitoring**: Live streaming of container logs with health analysis
-- **Server management**: Add, remove, and test server connections
-- **Health analysis**: Automatic analysis of logs for API health indicators
-- **Dark mode**: Complete dark theme support
-- **Responsive design**: Works on desktop and mobile devices
+### **API-Only Deployment (Recommended)**
 
-## Quick Start
-
-### Backend Deployment
-
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-2. **Start the backend**:
-   ```bash
-   cd server
-   npm start
-   ```
-
-The backend will run on port 5001 by default and provide APIs for Docker container monitoring.
-
-### Frontend Development
-
-1. **Install dependencies**:
-   ```bash
-   cd client
-   npm install
-   ```
-
-2. **Start the frontend**:
-   ```bash
-   npm start
-   ```
-
-The frontend will run on port 3001 and can connect to multiple backend servers.
-
-## Deployment
-
-### Backend Deployment (Production)
-
-Deploy the backend on each server where you want to monitor Docker containers:
-
-1. **Build for production**:
-   ```bash
-   npm run build
-   ```
-
-2. **Start with PM2** (recommended):
-   ```bash
-   pm2 start server/index.js --name "container-log-monitor"
-   ```
-
-3. **Expose via reverse proxy** (Nginx example):
-   ```nginx
-   server {
-       listen 443 ssl;
-       server_name api-monitor.yourdomain.com;
-       
-       location / {
-           proxy_pass http://localhost:5001;
-           proxy_http_version 1.1;
-           proxy_set_header Upgrade $http_upgrade;
-           proxy_set_header Connection 'upgrade';
-           proxy_set_header Host $host;
-           proxy_set_header X-Real-IP $remote_addr;
-           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-           proxy_set_header X-Forwarded-Proto $scheme;
-           proxy_cache_bypass $http_upgrade;
-       }
-   }
-   ```
-
-4. **Use Cloudflare** to map your domain to the server.
-
-### Frontend Deployment
-
-Deploy the frontend once and use it to connect to multiple backend servers:
-
-1. **Build for production**:
-   ```bash
-   cd client
-   npm run build
-   ```
-
-2. **Deploy to hosting service** (Vercel, Netlify, etc.) or serve statically.
-
-## Usage
-
-1. **Add Servers**: In the frontend, add your backend server URLs (e.g., `https://api-monitor-server1.yourdomain.com`)
-2. **Select Server**: Choose a server to view its containers
-3. **Select Container**: Choose a running container to monitor its logs
-4. **Monitor Logs**: View real-time log analysis with health indicators
-
-## API Endpoints
-
-### Container Management
-- `GET /api/docker/containers` - List all containers
-- `GET /api/docker/containers/:id` - Get container details
-- `GET /api/docker/containers/:id/logs` - Get container logs
-
-### Log Monitoring
-- `POST /api/docker/containers/:id/monitor/start` - Start log monitoring
-- `POST /api/docker/containers/:id/monitor/stop` - Stop log monitoring
-- `GET /api/docker/monitor/status` - Get monitoring status
-- `GET /api/docker/containers/:id/monitor/logs` - Get log history
-- `GET /api/docker/containers/:id/monitor/stats` - Get health statistics
-
-### Health Check
-- `GET /api/health` - Backend health check
-
-## Environment Variables
-
-### Backend
-- `PORT` - Server port (default: 5001)
-- `NODE_ENV` - Environment (development/production)
-
-### Frontend
-- `REACT_APP_API_URL` - Default backend URL (optional)
-
-## Docker Support
-
-### Backend Dockerfile
-```dockerfile
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
-COPY server/ ./server/
-EXPOSE 5001
-CMD ["node", "server/index.js"]
-```
-
-### Docker Compose
-```yaml
-version: '3.8'
-services:
-  container-log-monitor:
-    build: .
-    ports:
-      - "5001:5001"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - NODE_ENV=production
-```
-
-## Quick Deploy
-
-Use the deployment script for easy setup:
+Deploy just the backend API on any port:
 
 ```bash
-# Make script executable
-chmod +x scripts/deploy.sh
+# Clone and deploy on port 5555
+git clone <repository>
+cd API_monitor
 
-# Deploy with default settings (port 5001)
-./scripts/deploy.sh
+# Deploy on custom port
+PORT=5555 docker compose up -d
 
-# Deploy with custom port
-PORT=8080 ./scripts/deploy.sh
+# Or use the deployment script
+./scripts/deploy-api-only.sh 5555
 ```
 
-## Troubleshooting
+### **Frontend Deployment (Separate)**
 
-### Docker Socket Permission Error
+Run the frontend locally or deploy it separately:
 
-If you see `Error: connect EACCES /var/run/docker.sock`, try these solutions:
-
-**Option 1: Use the deployment script (Recommended)**
 ```bash
-./scripts/deploy.sh
+cd client
+npm install
+npm start  # Runs on port 3001
 ```
 
-**Option 2: Fix permissions manually**
+The frontend can connect to multiple backend servers through the server management interface.
+
+## 🔧 **Configuration**
+
+### **Environment Variables**
+
+The system is controlled by the `PORT` environment variable:
+
 ```bash
-# On Linux/macOS
-sudo chmod 666 /var/run/docker.sock
+# Deploy on port 5555
+PORT=5555 docker compose up -d
 
-# Or add your user to docker group
-sudo usermod -aG docker $USER
-newgrp docker
+# Deploy on port 8080
+PORT=8080 docker compose up -d
+
+# Default port (5001)
+docker compose up -d
 ```
 
-**Option 3: Run without Docker Compose**
-```bash
-# Build the image
-docker build -t container-log-monitor .
+### **Production Setup**
 
-# Run with proper Docker socket access
-docker run -d \
-  --name container-log-monitor \
-  -p 5001:5001 \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  --privileged \
-  container-log-monitor
-```
-
-### Common Issues
-
-1. **Port already in use**
+1. **Create `.env` file** (optional):
    ```bash
-   # Check what's using the port
-   lsof -i :5001
+   echo 'PORT=5555' > .env
+   echo 'NODE_ENV=production' >> .env
+   ```
+
+2. **Deploy the API**:
+   ```bash
+   docker compose up -d
+   ```
+
+3. **Configure your domain**:
+   - Point your domain to the server port (e.g., `demo.tcctech.uk:5555`)
+   - Set up reverse proxy if needed
+
+## 📋 **API Endpoints**
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/health` | GET | Health check |
+| `/api/docker/containers` | GET | List all containers |
+| `/api/docker/containers/:id/monitor/start` | POST | Start log monitoring |
+| `/api/docker/containers/:id/monitor/stop` | POST | Stop log monitoring |
+| `/api/docker/monitor/status` | GET | Monitoring status |
+
+## 🧪 **Testing**
+
+```bash
+# Test API endpoints
+./scripts/test-api.sh http://localhost:5555
+
+# Environment diagnostics
+./scripts/env-debug.sh
+
+# Server debugging
+./scripts/server-debug.sh
+```
+
+## 🛠️ **Multi-Server Setup**
+
+1. **Deploy backend APIs** on multiple servers:
+   ```bash
+   # Server 1 (port 5555)
+   PORT=5555 docker compose up -d
    
-   # Use different port
-   PORT=8080 ./scripts/deploy.sh
+   # Server 2 (port 6666)  
+   PORT=6666 docker compose up -d
    ```
 
-2. **Docker not running**
+2. **Run frontend** locally:
    ```bash
-   # Start Docker daemon
-   sudo systemctl start docker  # Linux
-   # or open Docker Desktop on macOS/Windows
+   cd client && npm start
    ```
 
-3. **Container can't access Docker socket**
-   ```bash
-   # Check Docker socket permissions
-   ls -la /var/run/docker.sock
-   
-   # Fix permissions (Linux)
-   sudo chmod 666 /var/run/docker.sock
-   ```
+3. **Add servers** in the frontend:
+   - Server 1: `https://api1.example.com:5555`
+   - Server 2: `https://api2.example.com:6666`
 
-## Security Considerations
+## 🔍 **Monitoring Features**
 
-- The backend requires access to Docker socket (`/var/run/docker.sock`)
-- Use HTTPS in production
-- Consider implementing authentication for production deployments
-- Restrict network access to backend APIs
-- The container runs with elevated privileges to access Docker socket
+- **Real-time log streaming** with WebSocket
+- **Log analysis** with health indicators  
+- **API activity monitoring** and statistics
+- **Multi-container support** with lock management
+- **Health status tracking** (healthy/warning/error)
 
-## Development
+## 📂 **Project Structure**
 
-### Prerequisites
-- Node.js 18+
-- Docker (for container monitoring)
-- npm or yarn
-
-### Project Structure
 ```
-├── server/                 # Backend API
-│   ├── index.js           # Express server
-│   ├── routes/            # API routes
-│   └── services/          # Business logic
-├── client/                # Frontend React app
-│   ├── src/
-│   │   ├── components/    # React components
-│   │   └── services/      # API services
-├── package.json           # Root package.json
-└── README.md
+API_monitor/
+├── server/          # Backend API (Node.js + Socket.IO)
+├── client/          # Frontend (React)
+├── scripts/         # Deployment and diagnostic tools
+├── docker-compose.yml  # API-only deployment
+└── docs/           # Documentation
 ```
 
-## Contributing
+## 🔧 **Troubleshooting**
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
+1. **500 Errors**: Run `./scripts/server-debug.sh` to diagnose
+2. **Port Conflicts**: Change PORT and restart container  
+3. **Docker Access**: Check Docker socket permissions
+4. **Log Parsing**: Check container logs for timestamp extraction
 
-## License
+## 🌐 **Production Deployment**
 
-This project is licensed under the MIT License. 
+For production with custom domain:
+
+```bash
+# 1. Set up server
+git clone <repository>
+cd API_monitor
+
+# 2. Configure environment
+echo 'PORT=5555' > .env
+echo 'NODE_ENV=production' >> .env
+
+# 3. Deploy
+docker compose up -d --build
+
+# 4. Test
+curl https://your-domain.com:5555/api/health
+```
+
+## 📝 **Development**
+
+```bash
+# Backend development
+cd server && npm run dev
+
+# Frontend development  
+cd client && npm start
+
+# Full stack development
+npm run dev
+```
+
+## 📖 **Documentation**
+
+- [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)
+- [Deployment Guide](DEPLOYMENT.md)
+- [API Reference](docs/API.md)
+
+---
+
+**🎯 Focus**: This project is optimized for **API-only backend deployment** with **external frontend management**. Perfect for multi-server container monitoring setups. 

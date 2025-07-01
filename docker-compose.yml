@@ -3,17 +3,17 @@ services:
     build: .
     container_name: container-log-monitor
     ports:
-      - "${PORT:-5001}:5001"
+      - "${PORT:-5001}:${PORT:-5001}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - NODE_ENV=production
-      - PORT=5001
+      - PORT=${PORT:-5001}
     networks:
       - monitoring
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/api/health"]
+      test: ["CMD", "sh", "-c", "curl -f http://localhost:$${PORT}/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3
