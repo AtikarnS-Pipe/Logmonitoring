@@ -2,7 +2,6 @@ const express = require('express');
 const http = require('http');
 const socketIo = require('socket.io');
 const cors = require('cors');
-const path = require('path');
 require('dotenv').config();
 
 const dockerRoutes = require('./routes/docker');
@@ -44,14 +43,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Serve static files in production
-if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(path.join(__dirname, '../client/build')));
-  
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, '../client/build', 'index.html'));
-  });
-}
+// API-only mode - no static file serving
+// The frontend should be deployed separately
 
 // Socket.IO connection handling
 io.on('connection', (socket) => {
