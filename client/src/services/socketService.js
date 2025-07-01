@@ -35,7 +35,7 @@ class SocketService {
 
   connect(serverUrl = null) {
     // Get server URL - prioritize parameter, then environment, then defaults
-    let url = serverUrl || process.env.REACT_APP_SERVER_URL;
+    let url = serverUrl || process.env.REACT_APP_API_URL;
     
     if (!url) {
       url = process.env.NODE_ENV === 'development' 
