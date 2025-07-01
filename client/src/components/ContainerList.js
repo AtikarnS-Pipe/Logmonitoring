@@ -85,6 +85,20 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
     return state.toLowerCase() === 'running';
   };
 
+  const formatPorts = (ports) => {
+    if (!ports || ports.length === 0) return 'None';
+    
+    const portStrings = ports.slice(0, 2).map(port => {
+      return port.publicPort ? `${port.publicPort}:${port.privatePort}` : port.privatePort;
+    });
+    
+    if (ports.length > 2) {
+      portStrings.push(`+${ports.length - 2} more`);
+    }
+    
+    return portStrings.join(', ');
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -166,7 +180,7 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
         </select>
       </div>
 
-      {/* Container Grid */}
+      {/* Container Table */}
       {filteredContainers.length === 0 ? (
         <div className="text-center py-12">
           <Container className="h-12 w-12 text-gray-400 dark:text-gray-500 mx-auto mb-4" />
@@ -179,79 +193,110 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredContainers.map((container) => {
-            const isMonitorable = canBeMonitored(container.state);
-            return (
-            <div
-              key={container.id}
-              onClick={() => onContainerSelect(container)}
-              className={`bg-white dark:bg-gray-800 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer border p-6 ${
-                isMonitorable 
-                  ? 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600' 
-                  : 'border-gray-300 dark:border-gray-600 opacity-75 hover:border-yellow-300 dark:hover:border-yellow-600'
-              }`}
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center">
-                  <Container className="h-6 w-6 text-blue-600 mr-2" />
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white truncate">
-                    {container.name}
-                  </h3>
-                </div>
-                
-                <div className={`flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStateColor(container.state)}`}>
-                  {getStateIcon(container.state)}
-                  <span className="ml-1 capitalize">{container.state}</span>
-                </div>
-              </div>
-              
-              <div className="space-y-2 mb-4">
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Image:</span>
-                  <p className="text-sm text-gray-900 dark:text-gray-100 truncate">{container.image}</p>
-                </div>
-                
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Status:</span>
-                  <p className="text-sm text-gray-900 dark:text-gray-100">{container.status}</p>
-                </div>
-              </div>
-              
-              {container.ports && container.ports.length > 0 && (
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Ports:</span>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {container.ports.slice(0, 3).map((port, index) => (
-                      <span
-                        key={index}
-                        className="bg-blue-100 dark:bg-blue-800 text-xs text-blue-800 dark:text-blue-200 px-2 py-1 rounded"
-                      >
-                        {port.publicPort ? `${port.publicPort}:${port.privatePort}` : port.privatePort}
-                      </span>
-                    ))}
-                    {container.ports.length > 3 && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400">
-                        +{container.ports.length - 3} more
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-              
-              {!isMonitorable && (
-                <div className="mt-4 p-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-                  <div className="flex items-center">
-                    <AlertCircle className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mr-2" />
-                    <span className="text-xs text-yellow-800 dark:text-yellow-200">
-                      Container must be running to monitor APIs
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-            );
-          })}
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-900">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Container
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Image
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    State
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Status
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Ports
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                {filteredContainers.map((container) => {
+                  const isMonitorable = canBeMonitored(container.state);
+                  return (
+                    <tr
+                      key={container.id}
+                      className={`hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 ${
+                        !isMonitorable ? 'opacity-60' : ''
+                      }`}
+                    >
+                      {/* Container Name */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center">
+                          <Container className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-3" />
+                          <div>
+                            <div className="text-sm font-medium text-gray-900 dark:text-white">
+                              {container.name}
+                            </div>
+                            <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">
+                              {container.id.substring(0, 12)}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Image */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 dark:text-white max-w-xs truncate" title={container.image}>
+                          {container.image}
+                        </div>
+                      </td>
+
+                      {/* State */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStateColor(container.state)}`}>
+                          {getStateIcon(container.state)}
+                          <span className="ml-1 capitalize">{container.state}</span>
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 dark:text-white max-w-xs truncate" title={container.status}>
+                          {container.status}
+                        </div>
+                      </td>
+
+                      {/* Ports */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 dark:text-white">
+                          {formatPorts(container.ports)}
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <button
+                          onClick={() => onContainerSelect(container)}
+                          className={`inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md transition-colors duration-200 ${
+                            isMonitorable
+                              ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:hover:bg-blue-900/40'
+                              : 'text-yellow-700 bg-yellow-100 hover:bg-yellow-200 dark:text-yellow-400 dark:bg-yellow-900/20 dark:hover:bg-yellow-900/40'
+                          }`}
+                        >
+                          {isMonitorable ? 'Monitor Logs' : 'View Details'}
+                        </button>
+                        {!isMonitorable && (
+                          <div className="mt-1 flex items-center text-xs text-yellow-600 dark:text-yellow-400">
+                            <AlertCircle className="h-3 w-3 mr-1" />
+                            <span>Not running</span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

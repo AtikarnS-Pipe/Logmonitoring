@@ -143,6 +143,9 @@ export class MultiServerAPI {
       // Check lock status for specific container
       getLockStatus: (containerId) =>
         api.get(`/api/docker/containers/${containerId}/monitor/lock-status`),
+
+      // Get system statistics
+      getSystemStats: () => api.get('/api/docker/system/stats'),
     };
   }
 }

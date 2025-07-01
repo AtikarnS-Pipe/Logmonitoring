@@ -2,7 +2,7 @@ services:
   # API Service (Backend)
   api-service:
     build: .
-    container_name: container-log-monitor-api
+    container_name: log-monitor-api
     ports:
       - "${API_PORT:-5001}:5001"
     volumes:
@@ -26,7 +26,7 @@ services:
     build: 
       context: ./client
       dockerfile: Dockerfile
-    container_name: container-log-monitor-frontend
+    container_name: log-monitor-frontend
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     environment:

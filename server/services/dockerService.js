@@ -206,166 +206,242 @@ class DockerService {
   }
 
   analyzeLogForApiHealth(logLine) {
-    // Extract Docker timestamp from the log line (format: 2025-06-29T16:33:53.236936083Z)
-    // Look for timestamp anywhere in the line, not just at the beginning
-    const dockerTimestampMatch = logLine.match(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
-    const dockerTimestamp = dockerTimestampMatch ? dockerTimestampMatch[1] : null;
-    
-    // Clean log line by removing the Docker timestamp and any leading characters
-    let cleanLogLine = logLine;
-    if (dockerTimestamp) {
-      // Remove everything up to and including the timestamp
-      cleanLogLine = logLine.replace(/^.*?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)\s*/, '').trim();
-    } else {
-      // Remove any leading non-printable characters
-      cleanLogLine = logLine.replace(/^[^\x20-\x7E]*/, '').trim();
-    }
-    
-    const analysis = {
-      timestamp: dockerTimestamp || new Date().toISOString(), // Use Docker timestamp if available
-      dockerTimestamp: dockerTimestamp,
-      receivedAt: new Date().toISOString(), // When we received it
-      logLine: cleanLogLine, // Clean log without timestamp prefix
-      originalLogLine: logLine.trim(), // Original with timestamp
-      healthStatus: 'unknown',
-      indicators: []
-    };
-
-    // Debug timestamp extraction
-    if (dockerTimestamp) {
-      console.log(`🕐 EXTRACTED TIMESTAMP: ${dockerTimestamp} | CLEAN LOG: ${cleanLogLine.substring(0, 50)}...`);
-    } else {
-      console.log(`⚠️  NO TIMESTAMP FOUND in: ${logLine.substring(0, 50)}...`);
-    }
-
-    // Extract HTTP status code first (more specific patterns) - use clean log line
-    let httpStatus = null;
-    
-    // Common web server log formats: "GET /path HTTP/1.1" 200 1234
-    const webServerStatusMatch = cleanLogLine.match(/"\s+(\d{3})\s+/);
-    if (webServerStatusMatch) {
-      httpStatus = parseInt(webServerStatusMatch[1]);
-    } else {
-      // Fallback: look for any 3-digit number that looks like HTTP status
-      const statusMatches = cleanLogLine.match(/\b([2-5]\d{2})\b/g);
-      if (statusMatches) {
-        // Take the first valid HTTP status code (200-599)
-        for (const match of statusMatches) {
-          const code = parseInt(match);
-          if (code >= 200 && code <= 599) {
-            httpStatus = code;
-            break;
-          }
-        }
-      }
-    }
-
-    if (httpStatus) {
-      analysis.httpStatus = httpStatus;
-    }
-
-    // Enhanced health pattern matching
+    // Patterns for different types of health indicators
     const healthPatterns = {
-      // Positive indicators
       healthy: [
-        /\b(started|listening|ready|running|online)\b/i,
-        /\b(server|service)\s+(started|running|ready)\b/i,
-        /\b(port|listening)\s+\d+/i,
-        /\bhealth\s*(check)?\s+(passed|ok|success)/i,
-        /\b(ready|alive)\b/i
+        /200\s+OK/i,
+        /started/i,
+        /listening on/i,
+        /server running/i,
+        /ready to accept connections/i,
+        /health check passed/i
       ],
-      // Warning indicators  
       warning: [
-        /\b(warning|warn)\b/i,
-        /\b(slow|timeout|retry|throttle)\b/i,
-        /\b(rate\s*limit|throttle)/i,
-        /\b(deprecated|outdated)\b/i
+        /4\d{2}/i, // 4xx HTTP codes
+        /slow/i,
+        /timeout/i,
+        /retry/i,
+        /warning/i,
+        /deprecated/i
       ],
-      // Error indicators
       error: [
-        /\b(error|err|exception|fail|crash|fatal)\b/i,
-        /\b(refused|unreachable|unavailable)\b/i,
-        /\b(down|offline|disconnected)\b/i,
-        /\b(stack\s*trace|traceback)\b/i,
-        /\b(panic|abort)\b/i
+        /5\d{2}/i, // 5xx HTTP codes
+        /error/i,
+        /exception/i,
+        /fatal/i,
+        /crash/i,
+        /fail/i,
+        /connection refused/i
       ]
     };
 
-    // Determine health status based on HTTP status code if available
-    if (httpStatus) {
-      if (httpStatus >= 200 && httpStatus < 300) {
-        analysis.healthStatus = 'healthy';
-        analysis.indicators.push({
-          type: 'healthy',
-          pattern: 'HTTP 2xx status',
-          match: httpStatus.toString()
-        });
-      } else if (httpStatus >= 400 && httpStatus < 500) {
-        analysis.healthStatus = 'warning';
-        analysis.indicators.push({
-          type: 'warning', 
-          pattern: 'HTTP 4xx status',
-          match: httpStatus.toString()
-        });
-      } else if (httpStatus >= 500) {
-        analysis.healthStatus = 'error';
-        analysis.indicators.push({
-          type: 'error',
-          pattern: 'HTTP 5xx status', 
-          match: httpStatus.toString()
-        });
+    // Check for API request patterns
+    const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH)\s+([^\s]+)/i;
+    const httpStatusPattern = /\b(\d{3})\b/;
+    
+    let healthStatus = 'unknown';
+    let apiInfo = null;
+
+    // Extract HTTP method and path
+    const requestMatch = httpRequestPattern.exec(logLine);
+    const statusMatch = httpStatusPattern.exec(logLine);
+
+    if (requestMatch) {
+      apiInfo = {
+        method: requestMatch[1].toUpperCase(),
+        path: requestMatch[2],
+        statusCode: statusMatch ? parseInt(statusMatch[1]) : null
+      };
+    }
+
+    // Determine health status
+    for (const [status, patterns] of Object.entries(healthPatterns)) {
+      if (patterns.some(pattern => pattern.test(logLine))) {
+        healthStatus = status;
+        break;
       }
     }
 
-    // Check text patterns (only override if no HTTP status found or for errors) - use clean log line
-    for (const [status, patterns] of Object.entries(healthPatterns)) {
-      for (const pattern of patterns) {
-        if (pattern.test(cleanLogLine)) {
-          // Errors always override, or set if no status determined yet
-          if (status === 'error' || analysis.healthStatus === 'unknown') {
-            analysis.healthStatus = status;
-          }
-          analysis.indicators.push({
-            type: status,
-            pattern: pattern.source,
-            match: cleanLogLine.match(pattern)?.[0]
+    return {
+      healthStatus,
+      apiInfo,
+      timestamp: new Date().toISOString(),
+      rawLog: logLine
+    };
+  }
+
+  async getSystemStats() {
+    try {
+      // Get container counts
+      const containers = await this.getContainers();
+      const runningCount = containers.filter(c => c.state === 'running').length;
+      const stoppedCount = containers.length - runningCount;
+
+      // Get system info
+      const systemInfo = await this.docker.info();
+      
+      // Get system CPU and memory stats
+      const cpuStats = await this.getCpuUsage();
+      const memoryStats = await this.getMemoryUsage();
+      const storageStats = await this.getStorageUsage();
+
+      return {
+        containers: {
+          running: runningCount,
+          stopped: stoppedCount,
+          total: containers.length
+        },
+        cpu: cpuStats,
+        memory: memoryStats,
+        storage: storageStats,
+        system: {
+          dockerVersion: systemInfo.ServerVersion,
+          architecture: systemInfo.Architecture,
+          operatingSystem: systemInfo.OperatingSystem,
+          kernelVersion: systemInfo.KernelVersion
+        }
+      };
+    } catch (error) {
+      console.error('Error fetching system stats:', error);
+      throw error;
+    }
+  }
+
+  async getCpuUsage() {
+    try {
+      // Get CPU stats from system
+      const fs = require('fs');
+      const os = require('os');
+
+      // For Linux systems, read from /proc/stat
+      if (process.platform === 'linux') {
+        try {
+          const cpuinfo = fs.readFileSync('/proc/stat', 'utf8');
+          const lines = cpuinfo.split('\n');
+          const cpuLine = lines[0];
+          const cpuTimes = cpuLine.split(/\s+/).slice(1).map(Number);
+          
+          const idle = cpuTimes[3];
+          const total = cpuTimes.reduce((acc, time) => acc + time, 0);
+          const usage = Math.round(((total - idle) / total) * 100);
+          
+          return {
+            usage: usage,
+            cores: os.cpus().length
+          };
+        } catch {
+          // Fallback to OS module
+          const cpus = os.cpus();
+          let totalIdle = 0;
+          let totalTick = 0;
+          
+          cpus.forEach(cpu => {
+            for (const type in cpu.times) {
+              totalTick += cpu.times[type];
+            }
+            totalIdle += cpu.times.idle;
           });
           
-          // Stop at first error found
-          if (status === 'error') break;
+          const usage = Math.round(100 - ~~(100 * totalIdle / totalTick));
+          
+          return {
+            usage: usage,
+            cores: cpus.length
+          };
+        }
+      } else {
+        // For other platforms, use load average as approximation
+        const loadAvg = os.loadavg()[0];
+        const cpuCount = os.cpus().length;
+        const usage = Math.min(Math.round((loadAvg / cpuCount) * 100), 100);
+        
+        return {
+          usage: usage,
+          cores: cpuCount
+        };
+      }
+    } catch (error) {
+      console.error('Error getting CPU usage:', error);
+      return {
+        usage: 0,
+        cores: require('os').cpus().length
+      };
+    }
+  }
+
+  async getMemoryUsage() {
+    try {
+      const os = require('os');
+      const totalMemory = os.totalmem();
+      const freeMemory = os.freemem();
+      const usedMemory = totalMemory - freeMemory;
+      
+      return {
+        total: Math.round(totalMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
+        used: Math.round(usedMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
+        free: Math.round(freeMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
+        percentage: Math.round((usedMemory / totalMemory) * 100)
+      };
+    } catch (error) {
+      console.error('Error getting memory usage:', error);
+      return {
+        total: 0,
+        used: 0,
+        free: 0,
+        percentage: 0
+      };
+    }
+  }
+
+  async getStorageUsage() {
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      
+      // Get disk usage for the root filesystem
+      if (process.platform === 'linux' || process.platform === 'darwin') {
+        const { execSync } = require('child_process');
+        try {
+          const dfOutput = execSync('df / --output=size,used,avail', { encoding: 'utf8' });
+          const lines = dfOutput.trim().split('\n');
+          if (lines.length > 1) {
+            const [, size, used, available] = lines[1].split(/\s+/).map(Number);
+            
+            // Convert from KB to GB
+            const totalGB = Math.round(size / (1024 * 1024) * 100) / 100;
+            const usedGB = Math.round(used / (1024 * 1024) * 100) / 100;
+            const freeGB = Math.round(available / (1024 * 1024) * 100) / 100;
+            const percentage = Math.round((used / size) * 100);
+            
+            return {
+              total: totalGB,
+              used: usedGB,
+              free: freeGB,
+              percentage: percentage
+            };
+          }
+        } catch {
+          // Fallback method
         }
       }
-      if (analysis.healthStatus === 'error') break;
+      
+      // Windows or fallback method
+      const stats = fs.statSync('/');
+      return {
+        total: 0,
+        used: 0,
+        free: 0,
+        percentage: 0
+      };
+    } catch (error) {
+      console.error('Error getting storage usage:', error);
+      return {
+        total: 0,
+        used: 0,
+        free: 0,
+        percentage: 0
+      };
     }
-
-    // Extract additional context - use clean log line
-    const ipMatch = cleanLogLine.match(/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/);
-    if (ipMatch) {
-      analysis.clientIp = ipMatch[1];
-    }
-
-    const methodMatch = cleanLogLine.match(/\b(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\b/);
-    if (methodMatch) {
-      analysis.httpMethod = methodMatch[1];
-    }
-
-    // Extract path from quoted request or standalone
-    let pathMatch = cleanLogLine.match(/"[A-Z]+\s+(\/[^\s"]*)/);
-    if (!pathMatch) {
-      pathMatch = cleanLogLine.match(/\s(\/[^\s]*)/);
-    }
-    if (pathMatch) {
-      analysis.path = pathMatch[1];
-    }
-
-    // Add timing information for better grouping
-    if (dockerTimestamp) {
-      const dockerTime = new Date(dockerTimestamp);
-      analysis.timestampMs = dockerTime.getTime();
-      analysis.timestampReadable = dockerTime.toLocaleTimeString();
-    }
-
-    return analysis;
   }
 }
 

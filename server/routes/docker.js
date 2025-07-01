@@ -199,11 +199,11 @@ router.get('/containers/:id/monitor/activity', async (req, res) => {
 router.post('/containers/:id/monitor/force-stop', async (req, res) => {
   try {
     const { id } = req.params;
-    logMonitorService.forceStopMonitoring(id);
+    logMonitorService.forceStopLogMonitoring(id);
     
     res.json({
       success: true,
-      message: `Force stopped monitoring and cleared locks for container ${id}`
+      message: `Force stopped monitoring logs for container ${id}`
     });
   } catch (error) {
     res.status(500).json({
@@ -263,6 +263,22 @@ router.get('/containers/:id/monitor/lock-status', async (req, res) => {
         isMonitoring: isMonitoring,
         canStart: !isLocked && !isMonitoring
       }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get system statistics
+router.get('/system/stats', async (req, res) => {
+  try {
+    const stats = await dockerService.getSystemStats();
+    res.json({
+      success: true,
+      data: stats
     });
   } catch (error) {
     res.status(500).json({

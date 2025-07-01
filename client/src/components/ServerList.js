@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Server, Plus, Trash2, CheckCircle, XCircle, Loader } from 'lucide-react';
+import { Server, Plus, Trash2, CheckCircle, XCircle, Loader, HardDrive, Cpu, MemoryStick, Container } from 'lucide-react';
 import multiServerAPI from '../services/api';
 
 function ServerList({ onServerSelect, selectedServer }) {
@@ -9,10 +9,31 @@ function ServerList({ onServerSelect, selectedServer }) {
   const [newServerUrl, setNewServerUrl] = useState('');
   const [testingServers, setTestingServers] = useState(new Set());
   const [serverStatus, setServerStatus] = useState(new Map());
+  const [serverStats, setServerStats] = useState(new Map());
+  const [loadingStats, setLoadingStats] = useState(new Set());
 
   useEffect(() => {
     loadServers();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-refresh server stats every 5 seconds
+  useEffect(() => {
+    const refreshStats = () => {
+      servers.forEach(server => {
+        const status = serverStatus.get(server.url);
+        // Only refresh stats for servers that are online
+        if (status && status.success) {
+          fetchServerStats(server.url);
+        }
+      });
+    };
+
+    // Set up interval to refresh stats every 5 seconds
+    const interval = setInterval(refreshStats, 5000);
+
+    // Cleanup interval on component unmount
+    return () => clearInterval(interval);
+  }, [servers, serverStatus]); // Re-setup interval when servers or status changes
 
   const loadServers = () => {
     const savedServers = localStorage.getItem('servers');
@@ -41,9 +62,10 @@ function ServerList({ onServerSelect, selectedServer }) {
       multiServerAPI.addServer(server.url, server.name);
     });
 
-    // Test all servers
+    // Test all servers and fetch stats
     parsedServers.forEach(server => {
       testServerConnection(server.url, false);
+      fetchServerStats(server.url);
     });
   };
 
@@ -61,6 +83,11 @@ function ServerList({ onServerSelect, selectedServer }) {
       const newStatus = new Map(serverStatus);
       newStatus.set(serverUrl, result);
       setServerStatus(newStatus);
+      
+      // If connection is successful, fetch stats
+      if (result.success) {
+        fetchServerStats(serverUrl);
+      }
     } catch (error) {
       const newStatus = new Map(serverStatus);
       newStatus.set(serverUrl, { success: false, error: error.message });
@@ -74,6 +101,31 @@ function ServerList({ onServerSelect, selectedServer }) {
         return newSet;
       });
     }
+  };
+
+  const fetchServerStats = async (serverUrl) => {
+    setLoadingStats(prev => new Set(prev).add(serverUrl));
+    
+    try {
+      const dockerAPI = multiServerAPI.createDockerAPI(serverUrl);
+      const response = await dockerAPI.getSystemStats();
+      
+      const newStats = new Map(serverStats);
+      newStats.set(serverUrl, response.data.data);
+      setServerStats(newStats);
+    } catch (error) {
+      console.error(`Error fetching stats for ${serverUrl}:`, error);
+      // Set empty stats on error
+      const newStats = new Map(serverStats);
+      newStats.set(serverUrl, null);
+      setServerStats(newStats);
+    }
+    
+    setLoadingStats(prev => {
+      const newSet = new Set(prev);
+      newSet.delete(serverUrl);
+      return newSet;
+    });
   };
 
   const addServer = async () => {
@@ -118,10 +170,12 @@ function ServerList({ onServerSelect, selectedServer }) {
     // Add to API service
     multiServerAPI.addServer(newServer.url, newServer.name);
     
-    // Update status
+    // Update status and fetch stats
     const newStatus = new Map(serverStatus);
     newStatus.set(newServer.url, testResult);
     setServerStatus(newStatus);
+    
+    fetchServerStats(newServer.url);
 
     // Reset form
     setNewServerName('');
@@ -139,10 +193,14 @@ function ServerList({ onServerSelect, selectedServer }) {
       // Remove from API service
       multiServerAPI.removeServer(serverToRemove.url);
       
-      // Remove from status
+      // Remove from status and stats
       const newStatus = new Map(serverStatus);
       newStatus.delete(serverToRemove.url);
       setServerStatus(newStatus);
+      
+      const newStats = new Map(serverStats);
+      newStats.delete(serverToRemove.url);
+      setServerStats(newStats);
 
       // If this was the selected server, clear selection
       if (selectedServer && selectedServer.id === serverId) {
@@ -175,6 +233,73 @@ function ServerList({ onServerSelect, selectedServer }) {
     return status.success ? 
       <CheckCircle className="h-4 w-4 text-green-500" /> : 
       <XCircle className="h-4 w-4 text-red-500" />;
+  };
+
+  const renderServerStats = (serverUrl) => {
+    const stats = serverStats.get(serverUrl);
+    const isLoadingStats = loadingStats.has(serverUrl);
+    const status = serverStatus.get(serverUrl);
+
+    if (!status || !status.success) {
+      return (
+        <div className="text-xs text-gray-500 dark:text-gray-400">
+          Server offline
+        </div>
+      );
+    }
+
+    if (isLoadingStats) {
+      return (
+        <div className="flex items-center text-xs text-gray-500 dark:text-gray-400">
+          <Loader className="h-3 w-3 animate-spin mr-1" />
+          Loading stats...
+        </div>
+      );
+    }
+
+    if (!stats) {
+      return (
+        <div className="text-xs text-red-500 dark:text-red-400">
+          Failed to load stats
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-2 gap-3 text-sm px-2">
+        {/* Container counts */}
+        <div className="flex items-center">
+          <Container className="h-3 w-3 text-blue-500 mr-1" />
+          <span className="text-gray-600 dark:text-gray-300">
+            Containers: {stats.containers.running}/{stats.containers.total}
+          </span>
+        </div>
+        
+        {/* CPU Usage */}
+        <div className="flex items-center">
+          <Cpu className="h-3 w-3 text-green-500 mr-1" />
+          <span className="text-gray-600 dark:text-gray-300">
+            CPU: {stats.cpu.usage}%
+          </span>
+        </div>
+        
+        {/* RAM Usage */}
+        <div className="flex items-center">
+          <MemoryStick className="h-3 w-3 text-yellow-500 mr-1" />
+          <span className="text-gray-600 dark:text-gray-300">
+            RAM: {stats.memory.used}GB/{stats.memory.total}GB
+          </span>
+        </div>
+        
+        {/* Storage Usage */}
+        <div className="flex items-center">
+          <HardDrive className="h-3 w-3 text-purple-500 mr-1" />
+          <span className="text-gray-600 dark:text-gray-300">
+            Storage: {stats.storage.percentage}%
+          </span>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -268,11 +393,11 @@ function ServerList({ onServerSelect, selectedServer }) {
                 onClick={() => handleServerSelect(server)}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center flex-1">
+                  <div className="flex items-center flex-1 gap-3">
                     <div className="mr-3">
                       {getStatusIcon(server.url)}
                     </div>
-                    <div className="flex-1">
+                    <div className="flex flex-col">
                       <h4 className="font-medium text-gray-900 dark:text-white">{server.name}</h4>
                       <p className="text-sm text-gray-600 dark:text-gray-300">{server.url}</p>
                       {status && (
@@ -281,6 +406,10 @@ function ServerList({ onServerSelect, selectedServer }) {
                         </p>
                       )}
                     </div>
+                      {/* System Stats */}
+                      <div className="">
+                        {renderServerStats(server.url)}
+                      </div>
                   </div>
                   <div className="flex items-center space-x-2">
                     <button
