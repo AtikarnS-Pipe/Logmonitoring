@@ -15,9 +15,10 @@ class SocketService {
       // For Cloudflare HTTPS domains, ensure we use the correct protocol
       if (parsedUrl.protocol === 'https:') {
         console.log(`Converting HTTPS to WebSocket compatible URL for Cloudflare: ${url}`);
-        return url; // Socket.IO will automatically use WSS for HTTPS origins
+        return url.replace('https://', 'wss://'); // Socket.IO will automatically use WSS for HTTPS origins
       } else if (parsedUrl.protocol === 'http:') {
-        return url; // Socket.IO will use WS for HTTP origins
+        console.log(`Converting HTTP to WebSocket compatible URL for Cloudflare: ${url}`);
+        return url.replace('http://', 'ws://'); // Socket.IO will use WS for HTTP origins
       }
       
       return url;

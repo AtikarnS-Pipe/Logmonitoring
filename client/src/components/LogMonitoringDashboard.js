@@ -207,7 +207,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
         )} */}
 
         {healthStats && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div 
               onClick={() => handleFilterClick('healthy')}
               className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
@@ -222,9 +222,31 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
                   <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400" />
                 </div>
                 <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Healthy Logs</p>
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Healthy</p>
                   <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {healthStats.healthyPercent || 0}%
+                    {healthStats.healthy || 0}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div 
+              onClick={() => handleFilterClick('info')}
+              className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
+                filter === 'info' 
+                  ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-600 ring-2 ring-blue-500 dark:ring-blue-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600'
+              }`}
+              title="Click to filter info logs only"
+            >
+              <div className="flex items-center">
+                <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
+                  <Terminal className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div className="ml-4">
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Info</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                    {healthStats.info || 0}
                   </p>
                 </div>
               </div>
@@ -278,17 +300,17 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               onClick={() => handleFilterClick('')}
               className={`p-4 rounded-xl shadow-lg border cursor-pointer transition-all duration-200 hover:shadow-xl transform hover:scale-105 ${
                 filter === '' 
-                  ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-600 ring-2 ring-blue-500 dark:ring-blue-400' 
-                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600'
+                  ? 'bg-gray-50 dark:bg-gray-900/30 border-gray-300 dark:border-gray-600 ring-2 ring-gray-500 dark:ring-gray-400' 
+                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
               }`}
               title="Click to show all logs (clear filter)"
             >
               <div className="flex items-center">
-                <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
-                  <Activity className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-900">
+                  <Activity className="h-6 w-6 text-gray-600 dark:text-gray-400" />
                 </div>
                 <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Total Logs</p>
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-300">All Logs</p>
                   <p className="text-2xl font-bold text-gray-900 dark:text-white">
                     {healthStats.total || 0}
                   </p>
@@ -308,6 +330,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               {filter && (
                 <span className={`ml-3 px-3 py-1 rounded-full text-xs font-medium ${
                   filter === 'healthy' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
+                  filter === 'info' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
                   filter === 'warning' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
                   filter === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' :
                   'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
@@ -363,30 +386,28 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
                         </span>
                         <span className={`px-2 py-1 rounded text-xs font-medium ${
                           log.healthStatus === 'healthy' ? 'bg-green-600 text-white' :
+                          log.healthStatus === 'info' ? 'bg-blue-600 text-white' :
                           log.healthStatus === 'warning' ? 'bg-yellow-600 text-white' :
                           log.healthStatus === 'error' ? 'bg-red-600 text-white' :
                           'bg-gray-600 text-white'
                         }`}>
                           {log.healthStatus}
                         </span>
-                        {log.httpMethod && (
-                          <span className="text-blue-400 font-medium">{log.httpMethod}</span>
+                        {log.apiInfo?.method && (
+                          <span className="text-blue-400 font-medium">{log.apiInfo.method}</span>
                         )}
-                        {log.httpStatus && (
+                        {log.apiInfo?.statusCode && (
                           <span className={`px-2 py-1 rounded text-xs font-medium ${
-                            log.httpStatus >= 200 && log.httpStatus < 300 ? 'bg-green-600 text-white' :
-                            log.httpStatus >= 400 && log.httpStatus < 500 ? 'bg-yellow-600 text-white' :
-                            log.httpStatus >= 500 ? 'bg-red-600 text-white' :
+                            log.apiInfo.statusCode >= 200 && log.apiInfo.statusCode < 300 ? 'bg-green-600 text-white' :
+                            log.apiInfo.statusCode >= 400 && log.apiInfo.statusCode < 500 ? 'bg-yellow-600 text-white' :
+                            log.apiInfo.statusCode >= 500 ? 'bg-red-600 text-white' :
                             'bg-gray-600 text-white'
                           }`}>
-                            {log.httpStatus}
+                            {log.apiInfo.statusCode}
                           </span>
                         )}
-                        {log.clientIp && (
-                          <span className="text-purple-400 text-xs">{log.clientIp}</span>
-                        )}
-                        {log.path && (
-                          <span className="text-green-400 text-xs">{log.path}</span>
+                        {log.apiInfo?.path && (
+                          <span className="text-green-400 text-xs">{log.apiInfo.path}</span>
                         )}
                       </div>
                       <div className="text-gray-300 text-sm font-mono break-all">

@@ -129,23 +129,21 @@ class LogMonitorService {
     // Analyze the log line for API health indicators
     const analysis = dockerService.analyzeLogForApiHealth(logLine);
     
-    console.log(`📅 TIMESTAMP: ${analysis.dockerTimestamp || 'fallback'} | LOG: ${analysis.logLine.substring(0, 50)}...`);
+    console.log(`📅 TIMESTAMP: ${analysis.dockerTimestamp || 'N/A'} | LOG: ${analysis.logLine.substring(0, 50)}...`);
     
-    // Check for duplicate logs based on Docker timestamp and content
+    // Get log history
     const history = this.logHistory.get(containerId) || [];
     
-    // Remove duplicates: same Docker timestamp and same log content
-    const isDuplicate = history.some(existingLog => 
-      existingLog.dockerTimestamp === analysis.dockerTimestamp && 
-      existingLog.logLine === analysis.logLine
-    );
+    // Simple duplicate detection - only skip if exact same raw log appears consecutively
+    const isConsecutiveDuplicate = history.length > 0 && 
+      history[history.length - 1].rawLog === analysis.rawLog;
     
-    if (isDuplicate) {
-      console.log(`🚫 DUPLICATE DETECTED: Skipping log with timestamp ${analysis.dockerTimestamp}`);
-      return; // Skip duplicate logs
+    if (isConsecutiveDuplicate) {
+      console.log(`🚫 CONSECUTIVE DUPLICATE: Skipping identical log`);
+      return;
     }
     
-    // Add unique log entry
+    // Add log entry
     history.push(analysis);
     if (history.length > 100) {
       history.shift();
@@ -156,19 +154,26 @@ class LogMonitorService {
     const stats = this.healthStats.get(containerId);
     if (stats) {
       stats.total++;
-      if (analysis.healthStatus !== 'unknown') {
-        stats[analysis.healthStatus]++;
+      
+      // Initialize counters if they don't exist
+      if (!stats[analysis.healthStatus]) {
+        stats[analysis.healthStatus] = 0;
       }
+      stats[analysis.healthStatus]++;
+      
       stats.lastUpdate = new Date().toISOString();
       
-      // Calculate percentages
-      stats.healthyPercent = stats.total > 0 ? ((stats.healthy / stats.total) * 100).toFixed(1) : 0;
-      stats.warningPercent = stats.total > 0 ? ((stats.warning / stats.total) * 100).toFixed(1) : 0;
-      stats.errorPercent = stats.total > 0 ? ((stats.error / stats.total) * 100).toFixed(1) : 0;
+      // Calculate percentages for known health statuses
+      const knownStatuses = ['healthy', 'warning', 'error', 'info'];
+      knownStatuses.forEach(status => {
+        if (!stats[status]) stats[status] = 0;
+        stats[`${status}Percent`] = stats.total > 0 ? 
+          ((stats[status] / stats.total) * 100).toFixed(1) : 0;
+      });
     }
 
     // Emit real-time update via WebSocket
-    console.log(`✅ UNIQUE LOG: Emitting log-update for container ${containerId}, timestamp: ${analysis.dockerTimestamp}`);
+    console.log(`✅ EMITTING LOG: container ${containerId}, health: ${analysis.healthStatus}`);
     socketIO.emit('log-update', {
       containerId,
       analysis: analysis,

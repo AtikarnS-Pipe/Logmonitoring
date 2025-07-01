@@ -139,9 +139,9 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
             </button>
           )}
           <div>
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Docker Containers</h2>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{server ? `Server Name: ${server.name}` : 'Select a server to view containers'}</h2>
             <p className="text-gray-600 dark:text-gray-300 mt-1">
-              {server ? `Server: ${server.name} (${server.url})` : 'Select a server to view containers'}
+              {server ? `(${server.url})` : ''}
             </p>
           </div>
         </div>
@@ -224,7 +224,8 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
                   return (
                     <tr
                       key={container.id}
-                      className={`hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 ${
+                      onClick={() => onContainerSelect(container)}
+                      className={`hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 cursor-pointer ${
                         !isMonitorable ? 'opacity-60' : ''
                       }`}
                     >
@@ -275,7 +276,6 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
                       {/* Actions */}
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <button
-                          onClick={() => onContainerSelect(container)}
                           className={`inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md transition-colors duration-200 ${
                             isMonitorable
                               ? 'text-blue-700 bg-blue-100 hover:bg-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:hover:bg-blue-900/40'

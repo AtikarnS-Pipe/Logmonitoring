@@ -162,31 +162,31 @@ class DockerService {
         const rawData = chunk.toString();
         console.log(`📦 RAW CHUNK [${callbackId}]: ${rawData.substring(0, 100)}...`);
         
-        // Split on control characters and newlines
-        const potentialLines = rawData.split(/[\u0000-\u001F\u007F-\u009F\n\r]+/).filter(line => line.trim());
+        // Split on newlines and filter out empty lines
+        const lines = rawData.split(/\r?\n/).filter(line => line.trim());
         
-        // More flexible timestamp pattern - looks for timestamp anywhere in the line
-        const timestampPattern = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z/;
-        const logLines = potentialLines.filter(line => timestampPattern.test(line));
+        console.log(`📝 FOUND ${lines.length} LOG LINES`);
         
-        console.log(`📝 FOUND ${logLines.length} VALID LOG LINES out of ${potentialLines.length} potential lines`);
-        
-        if (logLines.length > 0) {
-          // Process each individual log line
-          logLines.forEach((logLine, index) => {
-            // Clean the line by removing any leading non-printable characters
-            const cleanedLine = logLine.replace(/^[^\x20-\x7E]*/, '').trim();
+        // Process each line
+        lines.forEach((line, index) => {
+          // Remove Docker header bytes (first 8 bytes) if present
+          let cleanedLine = line;
+          if (line.length > 8) {
+            // Check if line starts with Docker header pattern (8 bytes)
+            const possibleHeader = line.substring(0, 8);
+            if (/^[\u0000-\u0008]/.test(possibleHeader)) {
+              cleanedLine = line.substring(8);
+            }
+          }
+          
+          // Remove any remaining control characters and trim
+          cleanedLine = cleanedLine.replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+          
+          if (cleanedLine) {
             console.log(`📄 LOG LINE ${index + 1}: ${cleanedLine.substring(0, 80)}...`);
             callback(cleanedLine);
-          });
-        } else {
-          // Fallback: clean and use the raw data
-          const cleanedData = rawData.replace(/^[^\x20-\x7E]*/, '').trim();
-          console.log(`⚠️  FALLBACK: No valid log lines found, using cleaned raw chunk: ${cleanedData.substring(0, 50)}...`);
-          if (cleanedData) {
-            callback(cleanedData);
           }
-        }
+        });
       });
 
       logStream.on('end', () => {
@@ -206,15 +206,25 @@ class DockerService {
   }
 
   analyzeLogForApiHealth(logLine) {
+    // Extract Docker timestamp if present (format: 2024-01-01T12:00:00.000000000Z)
+    const dockerTimestampPattern = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/;
+    const dockerTimestampMatch = dockerTimestampPattern.exec(logLine);
+    const dockerTimestamp = dockerTimestampMatch ? dockerTimestampMatch[1] : null;
+    
+    // Remove timestamp from log line for analysis
+    const logContent = dockerTimestamp ? logLine.replace(dockerTimestamp, '').trim() : logLine;
+
     // Patterns for different types of health indicators
     const healthPatterns = {
       healthy: [
         /200\s+OK/i,
+        /\b200\b/i,
         /started/i,
         /listening on/i,
         /server running/i,
         /ready to accept connections/i,
-        /health check passed/i
+        /health check passed/i,
+        /success/i
       ],
       warning: [
         /4\d{2}/i, // 4xx HTTP codes
@@ -222,7 +232,8 @@ class DockerService {
         /timeout/i,
         /retry/i,
         /warning/i,
-        /deprecated/i
+        /deprecated/i,
+        /warn/i
       ],
       error: [
         /5\d{2}/i, // 5xx HTTP codes
@@ -236,15 +247,15 @@ class DockerService {
     };
 
     // Check for API request patterns
-    const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH)\s+([^\s]+)/i;
+    const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s]+)/i;
     const httpStatusPattern = /\b(\d{3})\b/;
     
-    let healthStatus = 'unknown';
+    let healthStatus = 'info'; // Default to 'info' instead of 'unknown' so all logs show
     let apiInfo = null;
 
     // Extract HTTP method and path
-    const requestMatch = httpRequestPattern.exec(logLine);
-    const statusMatch = httpStatusPattern.exec(logLine);
+    const requestMatch = httpRequestPattern.exec(logContent);
+    const statusMatch = httpStatusPattern.exec(logContent);
 
     if (requestMatch) {
       apiInfo = {
@@ -256,7 +267,7 @@ class DockerService {
 
     // Determine health status
     for (const [status, patterns] of Object.entries(healthPatterns)) {
-      if (patterns.some(pattern => pattern.test(logLine))) {
+      if (patterns.some(pattern => pattern.test(logContent))) {
         healthStatus = status;
         break;
       }
@@ -266,6 +277,8 @@ class DockerService {
       healthStatus,
       apiInfo,
       timestamp: new Date().toISOString(),
+      dockerTimestamp: dockerTimestamp,
+      logLine: logContent,
       rawLog: logLine
     };
   }
