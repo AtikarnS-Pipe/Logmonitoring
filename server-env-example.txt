@@ -1,0 +1,13 @@
+# Production Environment Configuration for demo.tcctech.uk
+# Copy this content to .env on your server
+
+# Application Environment
+NODE_ENV=production
+
+# Server Configuration
+PORT=5555
+HOST=0.0.0.0
+
+# This will make the API accessible at:
+# - Internal: 0.0.0.0:5555  
+# - External: demo.tcctech.uk:5555 (via your domain mapping)

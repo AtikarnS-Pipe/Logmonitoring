@@ -65,8 +65,10 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 5001;
-server.listen(PORT, () => {
-  console.log(`Container Log Monitor API running on port ${PORT}`);
+const HOST = process.env.HOST || '0.0.0.0';
+
+server.listen(PORT, HOST, () => {
+  console.log(`Container Log Monitor API running on ${HOST}:${PORT}`);
 });
 
 // Graceful shutdown

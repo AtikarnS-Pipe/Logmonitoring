@@ -9,6 +9,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=${PORT:-5001}
+      - HOST=${HOST:-0.0.0.0}
     networks:
       - monitoring
     restart: unless-stopped
