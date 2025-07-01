@@ -16,6 +16,11 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
     const currentContainerId = container.id;
     console.log(`🔄 COMPONENT MOUNT: Setting up monitoring for container: ${currentContainerId}`);
     console.log(`📊 Global active container before setup: ${globalActiveContainer}`);
+    console.log(`🌐 Connecting to server: ${server.url}`);
+    
+    // Connect to the specific server for WebSocket
+    socketService.connect(server.url);
+    socketService.switchToServer(server.url);
     
     // If another container is being monitored globally, stop it first
     if (globalActiveContainer && globalActiveContainer !== currentContainerId) {
@@ -39,11 +44,12 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
     
     // Nuclear cleanup of all socket listeners
     console.log(`🧹 NUCLEAR SOCKET CLEANUP`);
-    socketService.socket?.removeAllListeners('log-update');
+    socketService.off('log-update');
     
     // Set up single listener
     const handleUpdate = (data) => {
       console.log(`📥 SOCKET RECEIVED: container=${data.containerId}, current=${currentContainerId}, global=${globalActiveContainer}`);
+      console.log(`🌐 Socket connection status for ${server.url}: ${socketService.isConnected(server.url)}`);
       
       // Only process if this is for our container AND we're the global active container
       if (data.containerId === currentContainerId && globalActiveContainer === currentContainerId) {

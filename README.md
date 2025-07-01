@@ -123,6 +123,32 @@ docker compose up -d
 - **Multi-container support** with lock management
 - **Health status tracking** (healthy/warning/error)
 
+## 🌐 **WebSocket & Cloudflare Support**
+
+The system includes optimized WebSocket connectivity for Cloudflare deployments:
+
+- **Automatic Protocol Detection**: HTTPS domains use WSS, HTTP uses WS
+- **Cloudflare Optimized**: Enhanced Socket.IO configuration for Cloudflare proxy
+- **Multi-Server WebSocket**: Maintains separate connections to each backend server
+- **Connection Resilience**: Automatic reconnection with fallback to polling
+
+### **Testing WebSocket Connectivity**
+
+```bash
+# Test WebSocket connection to your server
+./scripts/test-websocket.sh https://demo.tcctech.uk
+
+# Test localhost development
+./scripts/test-websocket.sh http://localhost:5555
+```
+
+### **Cloudflare Configuration**
+
+For optimal performance with Cloudflare:
+1. Ensure **WebSocket support** is enabled in Cloudflare dashboard
+2. Use **HTTPS** for your domain (auto-converts to WSS)
+3. Frontend automatically handles protocol conversion
+
 ## 📂 **Project Structure**
 
 ```
@@ -140,6 +166,11 @@ API_monitor/
 2. **Port Conflicts**: Change PORT and restart container  
 3. **Docker Access**: Check Docker socket permissions
 4. **Log Parsing**: Check container logs for timestamp extraction
+5. **WebSocket Issues**: 
+   - Run `./scripts/test-websocket.sh [your-domain]` to test connectivity
+   - Check browser console for connection errors
+   - Verify Cloudflare WebSocket support is enabled
+   - For HTTPS domains, ensure certificates are valid
 
 ## 🌐 **Production Deployment**
 

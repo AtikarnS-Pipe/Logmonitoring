@@ -2,50 +2,121 @@ import { io } from 'socket.io-client';
 
 class SocketService {
   constructor() {
-    this.socket = null;
-    this.listeners = new Map();
+    this.sockets = new Map(); // serverUrl -> socket instance
+    this.listeners = new Map(); // event -> callback
+    this.currentServerUrl = null;
   }
 
-  connect() {
-    if (this.socket?.connected) {
+  // Convert HTTP/HTTPS URLs to appropriate WebSocket URLs for Cloudflare compatibility
+  convertToWebSocketUrl(url) {
+    try {
+      const parsedUrl = new URL(url);
+      
+      // For Cloudflare HTTPS domains, ensure we use the correct protocol
+      if (parsedUrl.protocol === 'https:') {
+        console.log(`Converting HTTPS to WebSocket compatible URL for Cloudflare: ${url}`);
+        return url; // Socket.IO will automatically use WSS for HTTPS origins
+      } else if (parsedUrl.protocol === 'http:') {
+        return url; // Socket.IO will use WS for HTTP origins
+      }
+      
+      return url;
+    } catch (error) {
+      console.error('Invalid URL provided to socket service:', url);
+      return url; // Return original if parsing fails
+    }
+  }
+
+  // Get the current active socket
+  get socket() {
+    return this.currentServerUrl ? this.sockets.get(this.currentServerUrl) : null;
+  }
+
+  connect(serverUrl = null) {
+    // Get server URL - prioritize parameter, then environment, then defaults
+    let url = serverUrl || process.env.REACT_APP_SERVER_URL;
+    
+    if (!url) {
+      url = process.env.NODE_ENV === 'development' 
+        ? 'http://localhost:5001' 
+        : window.location.origin;
+    }
+
+    // If already connected to this server, return
+    const existingSocket = this.sockets.get(url);
+    if (existingSocket?.connected) {
+      this.currentServerUrl = url;
+      console.log(`Already connected to ${url}`);
       return;
     }
 
-    // In development, use explicit localhost URL for WebSocket
-    // In production, use environment variable or same origin
-    const serverUrl = process.env.REACT_APP_SERVER_URL || 
-      (process.env.NODE_ENV === 'development' ? 'http://localhost:5001' : window.location.origin);
+    // Smart URL conversion for WebSocket compatibility
+    const wsUrl = this.convertToWebSocketUrl(url);
+    console.log(`SocketService: Connecting to ${wsUrl} (original: ${url})`);
     
-    this.socket = io(serverUrl, {
+    const socket = io(wsUrl, {
       autoConnect: true,
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionAttempts: 5,
       maxReconnectionAttempts: 5,
+      // Cloudflare-specific configurations for better compatibility
+      transports: ['websocket', 'polling'], // Prefer WebSocket, fallback to polling
+      forceNew: true,
+      timeout: 10000,
+      // Additional Cloudflare optimizations
+      upgrade: true,
+      rememberUpgrade: true,
     });
 
-    this.socket.on('connect', () => {
-      console.log('Connected to server:', this.socket.id);
+    socket.on('connect', () => {
+      console.log(`Connected to ${url}:`, socket.id);
     });
 
-    this.socket.on('disconnect', (reason) => {
-      console.log('Disconnected from server:', reason);
+    socket.on('disconnect', (reason) => {
+      console.log(`Disconnected from ${url}:`, reason);
     });
 
-    this.socket.on('connect_error', (error) => {
-      console.error('Connection error:', error);
+    socket.on('connect_error', (error) => {
+      console.error(`Connection error for ${url}:`, error);
     });
 
-    // Re-register all existing listeners
+    // Re-register all existing listeners on this socket
     this.listeners.forEach((callback, event) => {
-      this.socket.on(event, callback);
+      socket.on(event, callback);
     });
+
+    // Store the socket and set as current
+    this.sockets.set(url, socket);
+    this.currentServerUrl = url;
   }
 
-  disconnect() {
-    if (this.socket) {
-      this.socket.disconnect();
-      this.socket = null;
+  disconnect(serverUrl = null) {
+    if (serverUrl) {
+      // Disconnect specific server
+      const socket = this.sockets.get(serverUrl);
+      if (socket) {
+        socket.disconnect();
+        this.sockets.delete(serverUrl);
+        if (this.currentServerUrl === serverUrl) {
+          this.currentServerUrl = null;
+        }
+      }
+    } else {
+      // Disconnect all servers
+      this.sockets.forEach((socket, url) => {
+        socket.disconnect();
+      });
+      this.sockets.clear();
+      this.currentServerUrl = null;
+    }
+  }
+
+  // Switch to a different server
+  switchToServer(serverUrl) {
+    this.currentServerUrl = serverUrl;
+    if (!this.sockets.has(serverUrl)) {
+      this.connect(serverUrl);
     }
   }
 
@@ -57,10 +128,18 @@ class SocketService {
     
     this.listeners.set(event, callback);
     
+    // Add listener to current active socket
     if (this.socket) {
       this.socket.on(event, callback);
-      console.log(`SocketService: Listener added for ${event}`);
+      console.log(`SocketService: Listener added for ${event} on ${this.currentServerUrl}`);
     }
+
+    // Also add to all existing sockets
+    this.sockets.forEach((socket, url) => {
+      if (url !== this.currentServerUrl) {
+        socket.on(event, callback);
+      }
+    });
   }
 
   off(event) {
@@ -68,23 +147,35 @@ class SocketService {
     
     this.listeners.delete(event);
     
-    if (this.socket) {
-      // Nuclear option: remove ALL listeners for this event
-      this.socket.removeAllListeners(event);
-      console.log(`SocketService: All listeners removed for ${event}`);
-    }
+    // Remove from all sockets
+    this.sockets.forEach((socket, url) => {
+      socket.removeAllListeners(event);
+    });
+    console.log(`SocketService: All listeners removed for ${event}`);
   }
 
   emit(event, data) {
     if (this.socket?.connected) {
       this.socket.emit(event, data);
     } else {
-      console.warn('Socket not connected, cannot emit event:', event);
+      console.warn(`Socket not connected to ${this.currentServerUrl}, cannot emit event:`, event);
     }
   }
 
-  isConnected() {
+  isConnected(serverUrl = null) {
+    if (serverUrl) {
+      return this.sockets.get(serverUrl)?.connected || false;
+    }
     return this.socket?.connected || false;
+  }
+
+  // Get connection status for all servers
+  getConnectionStatus() {
+    const status = {};
+    this.sockets.forEach((socket, url) => {
+      status[url] = socket.connected;
+    });
+    return status;
   }
 }
 
