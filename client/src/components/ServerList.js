@@ -12,24 +12,39 @@ function ServerList({ onServerSelect, selectedServer }) {
 
   useEffect(() => {
     loadServers();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadServers = () => {
     const savedServers = localStorage.getItem('servers');
+    let parsedServers = [];
+    
     if (savedServers) {
-      const parsedServers = JSON.parse(savedServers);
-      setServers(parsedServers);
-      
-      // Add servers to API service
-      parsedServers.forEach(server => {
-        multiServerAPI.addServer(server.url, server.name);
-      });
-
-      // Test all servers
-      parsedServers.forEach(server => {
-        testServerConnection(server.url, false);
-      });
+      parsedServers = JSON.parse(savedServers);
     }
+
+    // In development, automatically add localhost server if no servers exist
+    if (parsedServers.length === 0 && process.env.NODE_ENV === 'development') {
+      parsedServers = [{
+        id: 'localhost-dev',
+        name: 'Local Development Server',
+        url: 'http://localhost:5001',
+        addedAt: new Date().toISOString(),
+        isDefault: true
+      }];
+      saveServers(parsedServers);
+    }
+
+    setServers(parsedServers);
+    
+    // Add servers to API service
+    parsedServers.forEach(server => {
+      multiServerAPI.addServer(server.url, server.name);
+    });
+
+    // Test all servers
+    parsedServers.forEach(server => {
+      testServerConnection(server.url, false);
+    });
   };
 
   const saveServers = (updatedServers) => {

@@ -11,7 +11,10 @@ class SocketService {
       return;
     }
 
-    const serverUrl = process.env.REACT_APP_SERVER_URL || 'http://localhost:5001';
+    // In development, use explicit localhost URL for WebSocket
+    // In production, use environment variable or same origin
+    const serverUrl = process.env.REACT_APP_SERVER_URL || 
+      (process.env.NODE_ENV === 'development' ? 'http://localhost:5001' : window.location.origin);
     
     this.socket = io(serverUrl, {
       autoConnect: true,
@@ -63,7 +66,6 @@ class SocketService {
   off(event) {
     console.log(`SocketService: Removing listener for ${event}`);
     
-    const existingCallback = this.listeners.get(event);
     this.listeners.delete(event);
     
     if (this.socket) {

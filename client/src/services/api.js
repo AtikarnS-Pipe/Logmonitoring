@@ -151,10 +151,13 @@ export class MultiServerAPI {
 const multiServerAPI = new MultiServerAPI();
 
 // Backward compatibility - create default API if no servers are configured
-const DEFAULT_SERVER_URL = process.env.REACT_APP_API_URL || '';
-if (DEFAULT_SERVER_URL) {
-  multiServerAPI.addServer(DEFAULT_SERVER_URL, 'Default Server');
-}
+// In development, use the proxy (empty string means relative URLs)
+// In production, use environment variable or fallback to same origin
+const DEFAULT_SERVER_URL = process.env.REACT_APP_API_URL || 
+  (process.env.NODE_ENV === 'development' ? '' : 'http://localhost:5001');
+
+// Always add a default server for backward compatibility
+multiServerAPI.addServer(DEFAULT_SERVER_URL, 'Default Server');
 
 // Export backward compatible API for legacy code
 export const dockerAPI = DEFAULT_SERVER_URL ? multiServerAPI.createDockerAPI(DEFAULT_SERVER_URL) : null;
