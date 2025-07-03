@@ -6,6 +6,7 @@ require('dotenv').config();
 
 const dockerRoutes = require('./routes/docker');
 const logMonitorService = require('./services/logMonitorService');
+const systemRoutes = require('./routes/system');
 
 const app = express();
 const server = http.createServer(app);
@@ -43,6 +44,7 @@ app.use((req, res, next) => {
 
 // API Routes - only Docker routes for container log monitoring
 app.use('/api/docker', dockerRoutes);
+app.use('/api/system', systemRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

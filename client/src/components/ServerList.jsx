@@ -1,0 +1,620 @@
+import { useState, useEffect, useCallback } from "react";
+import ServerStats from "./ServerStats.jsx";
+import {
+  Server,
+  Plus,
+  Trash2,
+  CheckCircle,
+  XCircle,
+  Loader,
+  ChevronUp,
+  ChevronDown,
+  RefreshCw,
+} from "lucide-react";
+import multiServerAPI from "../services/api";
+
+function ServerList({ onServerSelect, selectedServer }) {
+  const [servers, setServers] = useState([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newServerName, setNewServerName] = useState("");
+  const [newServerUrl, setNewServerUrl] = useState("");
+  const [testingServers, setTestingServers] = useState(new Set());
+  const [serverStatus, setServerStatus] = useState(new Map());
+  const [serverStats, setServerStats] = useState(new Map());
+  const [displayStats, setDisplayStats] = useState(new Map()); // For smooth transitions
+  const [loadingStats, setLoadingStats] = useState(new Set());
+  const [sortBy, setSortBy] = useState("name"); // 'name' or 'status'
+  const [sortDirection, setSortDirection] = useState("asc"); // 'asc' or 'desc'
+  const [refreshingAll, setRefreshingAll] = useState(false);
+
+  const fetchServerStats = useCallback(async (serverUrl) => {
+    setLoadingStats((prev) => new Set(prev).add(serverUrl));
+
+    try {
+      const dockerAPI = multiServerAPI.createDockerAPI(serverUrl);
+      
+      // Fetch both Docker stats and system stats in parallel
+      const [dockerResponse, systemResponse] = await Promise.all([
+        dockerAPI.getSystemStats(),
+        dockerAPI.getSystemStats().catch(() => null) // Fallback if system stats fail
+      ]);
+
+      // Try to get system stats from the new endpoint
+      let systemStats = null;
+      try {
+        const systemAPI = multiServerAPI.getServerAPI(serverUrl);
+        const systemStatsResponse = await systemAPI.get('/api/system/stats');
+        systemStats = systemStatsResponse.data.data;
+      } catch (error) {
+        console.warn(`System stats not available for ${serverUrl}:`, error);
+      }
+
+      // Combine the data
+      const combinedStats = {
+        containers: dockerResponse.data.data.containers,
+        docker: dockerResponse.data.data.docker,
+        storage: dockerResponse.data.data.storage,
+        system: systemStats ? {
+          cpu: systemStats.cpu,
+          memory: systemStats.memory,
+          storage: systemStats.storage
+        } : null
+      };
+
+      const newStats = new Map(serverStats);
+      newStats.set(serverUrl, combinedStats);
+      setServerStats(newStats);
+    } catch (error) {
+      console.error(`Error fetching stats for ${serverUrl}:`, error);
+      // Set empty stats on error
+      const newStats = new Map(serverStats);
+      newStats.set(serverUrl, null);
+      setServerStats(newStats);
+    }
+
+    setLoadingStats((prev) => {
+      const newSet = new Set(prev);
+      newSet.delete(serverUrl);
+      return newSet;
+    });
+  }, [serverStats]);
+
+  useEffect(() => {
+    loadServers();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Update display stats when serverStats changes
+  useEffect(() => {
+    const newDisplayStats = new Map();
+    serverStats.forEach((stats, serverUrl) => {
+      if (stats) {
+        newDisplayStats.set(serverUrl, {
+          runningContainers: stats.containers?.running || 0,
+          exitedContainers: (stats.containers?.total || 0) - (stats.containers?.running || 0),
+          cpuUsage: stats.system?.cpu?.usage || 0,
+          cpuCores: stats.system?.cpu?.cores || 0,
+          memoryUsed: stats.system?.memory?.used || 0,
+          memoryTotal: stats.system?.memory?.total || 0,
+          memoryPercentage: stats.system?.memory?.percentage || 0,
+          storageUsed: stats.system?.storage?.used || 0,
+          storageTotal: stats.system?.storage?.total || 0,
+          storagePercentage: stats.system?.storage?.percentage || 0,
+        });
+      }
+    });
+    setDisplayStats(newDisplayStats);
+  }, [serverStats]);
+
+  // Auto-refresh server stats every 5 seconds
+  useEffect(() => {
+    const refreshStats = () => {
+      servers.forEach((server) => {
+        const status = serverStatus.get(server.url);
+        // Only refresh stats for servers that are online
+        if (status && status.success) {
+          fetchServerStats(server.url);
+        }
+      });
+    };
+
+    // Set up interval to refresh stats every 5 seconds
+    const interval = setInterval(refreshStats, 5000);
+
+    // Cleanup interval on component unmount
+    return () => clearInterval(interval);
+  }, [servers, serverStatus, fetchServerStats]); // Re-setup interval when servers, status, or fetchServerStats changes
+
+  const loadServers = () => {
+    const savedServers = localStorage.getItem("servers");
+    let parsedServers = [];
+
+    if (savedServers) {
+      parsedServers = JSON.parse(savedServers);
+    }
+
+    // In development, automatically add localhost server if no servers exist
+    if (parsedServers.length === 0 && import.meta.env.DEV) {
+      parsedServers = [
+        {
+          id: "localhost-dev",
+          name: "Local Development Server",
+          url: `http://localhost:${import.meta.env.VITE_SERVER_PORT || 5555}`,
+          addedAt: new Date().toISOString(),
+          isDefault: true,
+        },
+      ];
+      saveServers(parsedServers);
+    }
+
+    setServers(parsedServers);
+
+    // Add servers to API service
+    parsedServers.forEach((server) => {
+      multiServerAPI.addServer(server.url, server.name);
+    });
+
+    // Test all servers and fetch stats
+    parsedServers.forEach((server) => {
+      testServerConnection(server.url, false);
+      fetchServerStats(server.url);
+    });
+  };
+
+  const saveServers = (updatedServers) => {
+    localStorage.setItem("servers", JSON.stringify(updatedServers));
+  };
+
+  const testServerConnection = async (serverUrl, showLoading = true) => {
+    if (showLoading) {
+      setTestingServers((prev) => new Set(prev).add(serverUrl));
+    }
+
+    try {
+      const result = await multiServerAPI.testServer(serverUrl);
+      const newStatus = new Map(serverStatus);
+      newStatus.set(serverUrl, result);
+      setServerStatus(newStatus);
+
+      // If connection is successful, fetch stats
+      if (result.success) {
+        fetchServerStats(serverUrl);
+      }
+    } catch (error) {
+      const newStatus = new Map(serverStatus);
+      newStatus.set(serverUrl, { success: false, error: error.message });
+      setServerStatus(newStatus);
+    }
+
+    if (showLoading) {
+      setTestingServers((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(serverUrl);
+        return newSet;
+      });
+    }
+  };
+
+  const addServer = async () => {
+    if (!newServerName.trim() || !newServerUrl.trim()) {
+      alert("Please enter both server name and URL");
+      return;
+    }
+
+    // Validate URL format
+    try {
+      new URL(newServerUrl);
+    } catch {
+      alert("Please enter a valid URL (e.g., https://api.example.com)");
+      return;
+    }
+
+    // Test server connection first
+    setTestingServers((prev) => new Set(prev).add(newServerUrl));
+    const testResult = await multiServerAPI.testServer(newServerUrl);
+    setTestingServers((prev) => {
+      const newSet = new Set(prev);
+      newSet.delete(newServerUrl);
+      return newSet;
+    });
+
+    if (!testResult.success) {
+      alert(`Cannot connect to server: ${testResult.error}`);
+      return;
+    }
+
+    const newServer = {
+      id: Date.now().toString(),
+      name: newServerName.trim(),
+      url: newServerUrl.trim(),
+      addedAt: new Date().toISOString(),
+    };
+
+    const updatedServers = [...servers, newServer];
+    setServers(updatedServers);
+    saveServers(updatedServers);
+
+    // Add to API service
+    multiServerAPI.addServer(newServer.url, newServer.name);
+
+    // Update status and fetch stats
+    const newStatus = new Map(serverStatus);
+    newStatus.set(newServer.url, testResult);
+    setServerStatus(newStatus);
+
+    fetchServerStats(newServer.url);
+
+    // Reset form
+    setNewServerName("");
+    setNewServerUrl("");
+    setShowAddForm(false);
+  };
+
+  const removeServer = (serverId) => {
+    const serverToRemove = servers.find((s) => s.id === serverId);
+    if (serverToRemove) {
+      const updatedServers = servers.filter((s) => s.id !== serverId);
+      setServers(updatedServers);
+      saveServers(updatedServers);
+
+      // Remove from API service
+      multiServerAPI.removeServer(serverToRemove.url);
+
+      // Remove from status and stats
+      const newStatus = new Map(serverStatus);
+      newStatus.delete(serverToRemove.url);
+      setServerStatus(newStatus);
+
+      const newStats = new Map(serverStats);
+      newStats.delete(serverToRemove.url);
+      setServerStats(newStats);
+
+      // If this was the selected server, clear selection
+      if (selectedServer && selectedServer.id === serverId) {
+        onServerSelect(null);
+      }
+    }
+  };
+
+  const handleServerSelect = (server) => {
+    const status = serverStatus.get(server.url);
+    if (status && status.success) {
+      onServerSelect(server);
+    } else {
+      alert(
+        "Cannot select this server. Please ensure it is online and accessible."
+      );
+    }
+  };
+
+  const getStatusIcon = (serverUrl) => {
+    const status = serverStatus.get(serverUrl);
+    const isTesting = testingServers.has(serverUrl);
+
+    // Use a consistent container with smooth transitions
+    const baseClasses =
+      "h-4 w-4 transition-all duration-500 ease-in-out transform";
+
+    if (isTesting) {
+      return (
+        <Loader
+          className={`${baseClasses} text-blue-500 animate-spin scale-100 opacity-100`}
+        />
+      );
+    }
+
+    if (!status) {
+      return (
+        <div
+          className={`${baseClasses} rounded-full bg-gray-400 opacity-70 scale-90`}
+        />
+      );
+    }
+
+    return status.success ? (
+      <CheckCircle
+        className={`${baseClasses} text-green-500 scale-100 opacity-100`}
+        key={`${serverUrl}-online`}
+      />
+    ) : (
+      <XCircle
+        className={`${baseClasses} text-red-500 scale-100 opacity-100`}
+        key={`${serverUrl}-offline`}
+      />
+    );
+  };
+
+  const refreshAllServers = async () => {
+    if (servers.length === 0) return;
+
+    setRefreshingAll(true);
+
+    try {
+      // Test all server connections and fetch stats in parallel
+      const refreshPromises = servers.map(async (server) => {
+        try {
+          await testServerConnection(server.url, false);
+          await fetchServerStats(server.url);
+        } catch (error) {
+          console.error(`Error refreshing server ${server.name}:`, error);
+        }
+      });
+
+      await Promise.all(refreshPromises);
+    } catch (error) {
+      console.error("Error during refresh:", error);
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleStatusSort = () => {
+    if (sortBy === "status") {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+    } else {
+      setSortBy("status");
+      setSortDirection("asc"); // Start with online first
+    }
+  };
+
+  const getSortedServers = () => {
+    const sortedServers = [...servers].sort((a, b) => {
+      if (sortBy === "name") {
+        const nameA = a.name.toLowerCase();
+        const nameB = b.name.toLowerCase();
+        if (sortDirection === "asc") {
+          return nameA.localeCompare(nameB);
+        } else {
+          return nameB.localeCompare(nameA);
+        }
+      } else if (sortBy === "status") {
+        const statusA = serverStatus.get(a.url);
+        const statusB = serverStatus.get(b.url);
+        const onlineA = statusA && statusA.success ? 1 : 0;
+        const onlineB = statusB && statusB.success ? 1 : 0;
+
+        if (sortDirection === "asc") {
+          // Online first
+          return onlineB - onlineA;
+        } else {
+          // Offline first
+          return onlineA - onlineB;
+        }
+      }
+      return 0;
+    });
+    return sortedServers;
+  };
+
+  return (
+    <>
+      {/* Refreshing Banner */}
+      {loadingStats.size > 0 && (
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-blue-600 text-white px-6 py-3 rounded-lg shadow-lg flex items-center space-x-3 animate-in slide-in-from-top-2 duration-500">
+          <Loader className="h-5 w-5 animate-spin" />
+          <span className="font-medium">Refreshing server stats...</span>
+        </div>
+      )}
+      
+      <div className="p-6 space-y-4">
+        <div className="flex items-center justify-between">
+        <div className="flex items-center">
+          <Server className="h-6 w-6 text-blue-600 dark:text-blue-400 mr-3" />
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+            Servers
+          </h2>
+        </div>
+        <div className="flex items-center space-x-3">
+          <button
+            onClick={refreshAllServers}
+            disabled={refreshingAll || servers.length === 0}
+            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 flex items-center"
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-2 ${refreshingAll ? "animate-spin" : ""}`}
+            />
+            {refreshingAll ? "Refreshing..." : "Refresh All"}
+          </button>
+          <button
+            onClick={() => setShowAddForm(!showAddForm)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add Server
+          </button>
+        </div>
+      </div>
+
+      {showAddForm && (
+        <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700 shadow-lg">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Add New Server
+          </h3>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Server Name
+              </label>
+              <input
+                type="text"
+                value={newServerName}
+                onChange={(e) => setNewServerName(e.target.value)}
+                placeholder="e.g., Production Server"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Server URL
+              </label>
+              <input
+                type="url"
+                value={newServerUrl}
+                onChange={(e) => setNewServerUrl(e.target.value)}
+                placeholder="https://api.example.com"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
+              />
+            </div>
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={() => setShowAddForm(false)}
+                className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={addServer}
+                disabled={testingServers.has(newServerUrl)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center"
+              >
+                {testingServers.has(newServerUrl) && (
+                  <Loader className="h-4 w-4 mr-2 animate-spin" />
+                )}
+                Add Server
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {servers.length === 0 ? (
+        <div className="text-center py-12">
+          <Server className="h-12 w-12 text-gray-400 dark:text-gray-500 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+            No Servers
+          </h3>
+          <p className="text-gray-600 dark:text-gray-300 text-sm">
+            Add your first server to start monitoring container logs
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Sorting Header */}
+          <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-900 rounded-lg px-4 py-2 border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={() => {
+                  if (sortBy === "name") {
+                    setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+                  } else {
+                    setSortBy("name");
+                    setSortDirection("asc");
+                  }
+                }}
+                className="flex items-center space-x-1 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+              >
+                <span>Server Name</span>
+                {sortBy === "name" &&
+                  (sortDirection === "asc" ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  ))}
+              </button>
+              <button
+                onClick={handleStatusSort}
+                className="flex items-center space-x-1 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+              >
+                <span>Status</span>
+                {sortBy === "status" &&
+                  (sortDirection === "asc" ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  ))}
+              </button>
+            </div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {sortBy === "status"
+                ? sortDirection === "asc"
+                  ? "Online first"
+                  : "Offline first"
+                : sortDirection === "asc"
+                ? "A-Z"
+                : "Z-A"}
+            </div>
+          </div>
+
+          {getSortedServers().map((server) => {
+            const status = serverStatus.get(server.url);
+            const isSelected =
+              selectedServer && selectedServer.id === server.id;
+
+            return (
+              <div
+                key={server.id}
+                className={`bg-white dark:bg-gray-800 rounded-lg p-4 border ${
+                  isSelected
+                    ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
+                    : "border-gray-200 dark:border-gray-700"
+                } hover:border-blue-300 dark:hover:border-blue-600 transition-all duration-300 ease-in-out cursor-pointer`}
+                onClick={() => handleServerSelect(server)}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center flex-1 gap-3">
+                    <div className="mr-3 flex items-center justify-center">
+                      {getStatusIcon(server.url)}
+                    </div>
+                    <div className="flex flex-col">
+                      <h4 className="font-medium text-gray-900 dark:text-white transition-colors duration-200">
+                        {server.name}
+                      </h4>
+                      <p className="text-sm text-gray-600 dark:text-gray-300 transition-colors duration-200">
+                        {server.url}
+                      </p>
+                      {status && (
+                        <p
+                          className={`text-xs transition-all duration-300 ease-in-out ${
+                            status.success
+                              ? "text-green-600 dark:text-green-400"
+                              : "text-red-600 dark:text-red-400"
+                          }`}
+                        >
+                          {status.success
+                            ? "Online"
+                            : `Offline: ${status.error}`}
+                        </p>
+                      )}
+                    </div>
+                    {/* System Stats */}
+                    <div className="transition-all duration-300 ease-in-out">
+                      <ServerStats
+                        loading={loadingStats.has(server.url)}
+                        statusSuccess={status ? status.success : false}
+                        hasStats={!!serverStats.get(server.url)}
+                        displayData={displayStats.get(server.url) || {}}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        testServerConnection(server.url, true);
+                      }}
+                      disabled={testingServers.has(server.url)}
+                      className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm"
+                    >
+                      Test
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeServer(server.id);
+                      }}
+                      className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      </div>
+    </>
+  );
+}
+
+export default ServerList;

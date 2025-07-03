@@ -145,7 +145,19 @@ export class MultiServerAPI {
         api.get(`/api/docker/containers/${containerId}/monitor/lock-status`),
 
       // Get system statistics
-      getSystemStats: () => api.get('/api/docker/system/stats'),
+      getSystemStats: () => api.get('/api/system/stats'),
+
+      // Get container stats (real Docker API)
+      getContainerStats: (containerId) => 
+        api.get(`/api/docker/containers/${containerId}/stats`),
+      
+      // Get container resource usage summary
+      getContainerResources: (containerId) => 
+        api.get(`/api/docker/containers/${containerId}/resources`),
+      
+      // Get all containers with their resource usage
+      getContainersWithStats: () => 
+        api.get('/api/docker/containers-with-stats'),
     };
   }
 }
@@ -155,9 +167,9 @@ const multiServerAPI = new MultiServerAPI();
 
 // Backward compatibility - create default API if no servers are configured
 // In development, use the proxy (empty string means relative URLs)
-// In production, use environment variable or fallback to same origin
-const DEFAULT_SERVER_URL = process.env.REACT_APP_API_URL || 
-  (process.env.NODE_ENV === 'development' ? '' : 'http://localhost:5001');
+// In production, use environment variable or fallback to configured server port
+const DEFAULT_SERVER_URL = import.meta.env.VITE_API_URL || 
+  (import.meta.env.VITE_NODE_ENV === 'development' ? '' : `http://localhost:${import.meta.env.VITE_SERVER_PORT || 5555}`);
 
 // Always add a default server for backward compatibility
 multiServerAPI.addServer(DEFAULT_SERVER_URL, 'Default Server');

@@ -1,256 +1,246 @@
-# Container Log Monitor
+# API Monitor - Multi-Server Container Log Monitoring
 
-A real-time Docker container log monitoring system with API health analysis and multi-server management.
+A modern web application for monitoring Docker container logs across multiple servers in real-time. Built with Node.js, React, and Socket.IO for seamless multi-server container log monitoring.
 
-## 🎯 **Architecture**
+## Features
 
-- **Backend API**: Standalone container log monitoring service  
-- **Frontend**: Separate deployment that connects to multiple backend servers
-- **Multi-Server**: Deploy backends on different servers, manage all from one frontend
+### 🚀 Multi-Server Support
+- **Server Management**: Add, remove, and manage multiple Docker servers
+- **Cross-Server Monitoring**: Monitor containers across different servers from a single interface
+- **Server Health**: Real-time server status and connection monitoring
 
-## 🚀 **Quick Start**
+### 📊 Container Monitoring
+- **Real-time Log Streaming**: Live container log monitoring with WebSocket connections
+- **Log Analysis**: Intelligent log parsing and health status detection
+- **Resource Usage**: Container-specific CPU, memory, network, and I/O statistics
+- **Container Stats**: Real-time container performance metrics
 
-### **Full-Stack Deployment (Frontend + API)**
+### 🖥️ System Resource Monitoring
+- **CPU Usage**: Real-time server CPU utilization with core count
+- **Memory Usage**: Server RAM usage with total, used, free, and percentage
+- **Storage Usage**: Server disk space monitoring with total, used, free, and percentage
+- **Cross-Platform**: Works on Linux and macOS servers
 
-Deploy both frontend and API services together:
+### 🔍 Advanced Features
+- **API Route Discovery**: Automatic detection of container API endpoints
+- **Health Analysis**: Intelligent log parsing for error detection and health status
+- **Real-time Updates**: Live updates via WebSocket connections
+- **Responsive Design**: Modern, responsive UI that works on all devices
 
+## Architecture
+
+### Backend (Node.js + Express)
+- **Docker API Integration**: Direct integration with Docker Engine API
+- **System Monitoring**: Real system resource monitoring (CPU, RAM, Storage)
+- **WebSocket Support**: Real-time log streaming and updates
+- **Multi-Server Support**: Monitor multiple Docker servers simultaneously
+
+### Frontend (React + Vite)
+- **Modern UI**: Built with React and Tailwind CSS
+- **Real-time Updates**: WebSocket integration for live data
+- **Server Management**: Add and manage multiple servers
+- **Container Selection**: Browse and select containers per server
+- **Log Monitoring**: Real-time log display with health analysis
+
+## API Endpoints
+
+### System Monitoring
+- `GET /api/docker/system/stats` - Get server system statistics (CPU, RAM, Storage)
+- `GET /api/docker/containers` - List all containers
+- `GET /api/docker/containers/:id/stats` - Get container statistics
+- `GET /api/docker/containers/:id/resources` - Get container resource usage
+- `GET /api/docker/containers-with-stats` - Get all containers with resource stats
+
+### Log Monitoring
+- `GET /api/docker/containers/:id/logs` - Get container logs
+- `GET /api/docker/containers/:id/logs/stream` - Stream container logs (WebSocket)
+
+### Server Management
+- `GET /api/health` - Server health check
+- `GET /api/routes` - Discover API routes in containers
+
+## System Requirements
+
+### Backend Server
+- **OS**: Linux or macOS
+- **Docker**: Docker Engine with API access
+- **Node.js**: 18+ (for development)
+- **Memory**: 512MB+ RAM
+- **Storage**: 1GB+ free space
+
+### Frontend
+- **Browser**: Modern browser with WebSocket support
+- **Network**: Access to backend API endpoints
+
+## Quick Start
+
+### 1. Clone the Repository
 ```bash
-# Clone and deploy with default ports
-git clone <repository>
+git clone <repository-url>
 cd API_monitor
-
-# Deploy with default ports (API: 5001, Frontend: 3000)
-./scripts/deploy-full-stack.sh
-
-# Deploy with custom ports
-./scripts/deploy-full-stack.sh 8080 3001
 ```
 
-### **API-Only Deployment**
-
-Deploy just the backend API on any port:
-
+### 2. Environment Setup
 ```bash
-# Deploy on custom port
-API_PORT=5555 docker compose up -d api-service
+# Copy environment example
+cp docker-compose.env.example .env
 
-# Or use the deployment script
-./scripts/deploy-api-only.sh 5555
+# Edit environment variables
+nano .env
 ```
 
-### **Frontend-Only Deployment (Separate)**
+### 3. Deploy with Docker Compose
 
-Run the frontend locally or deploy it separately:
-
+#### Option A: Standard Deployment (with user permissions)
 ```bash
-cd client
+# Start all services
+docker-compose up -d
+
+# Check status
+docker-compose ps
+
+# View logs
+docker-compose logs -f
+```
+
+#### Option B: Privileged Container Deployment (recommended)
+```bash
+# Deploy with privileged API container (avoids permission issues)
+./scripts/deploy-privileged.sh
+
+# Or manually:
+docker-compose up --build -d
+```
+
+**Note**: The privileged container approach runs the API container with elevated permissions, which automatically resolves Docker socket access issues without manual user/group configuration.
+
+### 4. Access the Application
+- **Frontend**: http://localhost:8888
+- **API**: http://localhost:5555
+
+## Configuration
+
+### Environment Variables
+```bash
+# Server Configuration
+PORT=5001
+NODE_ENV=production
+
+# Docker Configuration
+DOCKER_HOST=unix:///var/run/docker.sock
+
+# CORS Configuration
+CORS_ORIGIN=http://localhost:8888
+
+# Logging
+LOG_LEVEL=info
+```
+
+### Docker Compose Configuration
+The application uses Docker Compose for easy deployment:
+
+```yaml
+services:
+  api-service:
+    build: .
+    ports:
+      - "5555:5001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - NODE_ENV=production
+    user: "${UID}:${GID}"
+
+  frontend-service:
+    build: ./client
+    ports:
+      - "8888:80"
+    depends_on:
+      - api-service
+```
+
+## Multi-Server Deployment
+
+### Adding Servers
+1. Deploy the backend API on each server you want to monitor
+2. Add server URLs to the frontend
+3. Monitor containers across all servers from a single interface
+
+### Server Requirements
+Each monitored server needs:
+- Docker Engine running
+- Backend API deployed
+- Network access from frontend
+- Proper Docker socket permissions
+
+## Development
+
+### Local Development
+```bash
+# Install dependencies
 npm install
-npm start  # Runs on port 3001
+cd client && npm install
+
+# Start backend
+npm run dev
+
+# Start frontend (in another terminal)
+cd client && npm run dev
 ```
 
-The frontend can connect to multiple backend servers through the server management interface.
-
-## 🔧 **Configuration**
-
-### **Environment Variables**
-
-The system supports separate configuration for frontend and API services:
-
-```bash
-# Full-stack deployment
-API_PORT=5001 FRONTEND_PORT=3000 docker compose up -d
-
-# API-only deployment
-API_PORT=8080 docker compose up -d api-service
-
-# Frontend-only deployment
-FRONTEND_PORT=3001 docker compose up -d frontend-service
-```
-
-### **Docker Compose Services**
-
-The `docker-compose.yml` includes two services:
-
-- **`api-service`**: Backend API (Node.js + Socket.IO)
-- **`frontend-service`**: Frontend (React + Nginx)
-
-```bash
-# Start both services
-docker compose up -d
-
-# Start only API service
-docker compose up -d api-service
-
-# Start only frontend service  
-docker compose up -d frontend-service
-```
-
-### **Production Setup**
-
-1. **Create `.env` file** (copy from example):
-   ```bash
-   cp docker-compose.env.example .env
-   # Edit .env with your preferred ports
-   ```
-
-2. **Deploy services**:
-   ```bash
-   # Full-stack deployment
-   ./scripts/deploy-full-stack.sh
-   
-   # Or manually with docker compose
-   docker compose up -d --build
-   ```
-
-3. **Configure your domains**:
-   - **Frontend**: Point your domain to the frontend port (e.g., `app.example.com:3000`)
-   - **API**: Point your API domain to the API port (e.g., `api.example.com:5001`)
-   - Set up reverse proxy/load balancer if needed
-
-## 📋 **API Endpoints**
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/health` | GET | Health check |
-| `/api/docker/containers` | GET | List all containers |
-| `/api/docker/containers/:id/monitor/start` | POST | Start log monitoring |
-| `/api/docker/containers/:id/monitor/stop` | POST | Stop log monitoring |
-| `/api/docker/monitor/status` | GET | Monitoring status |
-
-## 🧪 **Testing**
-
+### Testing
 ```bash
 # Test API endpoints
-./scripts/test-api.sh http://localhost:5555
+./scripts/test-api.sh
 
-# Environment diagnostics
+# Test full stack
+./scripts/test-full-stack.sh
+
+# Test WebSocket connections
+./scripts/test-websocket.sh
+```
+
+## Troubleshooting
+
+### Common Issues
+1. **Docker Permission Errors**: 
+   - **Solution 1**: Use privileged container deployment: `./scripts/deploy-privileged.sh`
+   - **Solution 2**: Ensure proper user permissions for Docker socket
+2. **WebSocket Connection Issues**: Check firewall and CORS settings
+3. **System Stats Not Loading**: Verify system commands are available in container
+
+### Debug Scripts
+```bash
+# Debug environment
 ./scripts/env-debug.sh
 
-# Server debugging
+# Debug server
 ./scripts/server-debug.sh
+
+# Troubleshoot issues
+./scripts/troubleshoot.sh
 ```
 
-## 🛠️ **Multi-Server Setup**
+## Contributing
 
-1. **Deploy backend APIs** on multiple servers:
-   ```bash
-   # Server 1 (port 5555)
-   PORT=5555 docker compose up -d
-   
-   # Server 2 (port 6666)  
-   PORT=6666 docker compose up -d
-   ```
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests if applicable
+5. Submit a pull request
 
-2. **Run frontend** locally:
-   ```bash
-   cd client && npm start
-   ```
+## License
 
-3. **Add servers** in the frontend:
-   - Server 1: `https://api1.example.com:5555`
-   - Server 2: `https://api2.example.com:6666`
+This project is licensed under the MIT License - see the LICENSE file for details.
 
-## 🔍 **Monitoring Features**
+## Support
 
-- **Real-time log streaming** with WebSocket
-- **Log analysis** with health indicators  
-- **API activity monitoring** and statistics
-- **Multi-container support** with lock management
-- **Health status tracking** (healthy/warning/error)
-
-## 🌐 **WebSocket & Cloudflare Support**
-
-The system includes optimized WebSocket connectivity for Cloudflare deployments:
-
-- **Automatic Protocol Detection**: HTTPS domains use WSS, HTTP uses WS
-- **Cloudflare Optimized**: Enhanced Socket.IO configuration for Cloudflare proxy
-- **Multi-Server WebSocket**: Maintains separate connections to each backend server
-- **Connection Resilience**: Automatic reconnection with fallback to polling
-
-### **Testing WebSocket Connectivity**
-
-```bash
-# Test WebSocket connection to your server
-./scripts/test-websocket.sh https://demo.tcctech.uk
-
-# Test localhost development
-./scripts/test-websocket.sh http://localhost:5555
-```
-
-### **Cloudflare Configuration**
-
-For optimal performance with Cloudflare:
-1. Ensure **WebSocket support** is enabled in Cloudflare dashboard
-2. Use **HTTPS** for your domain (auto-converts to WSS)
-3. Frontend automatically handles protocol conversion
-
-## 📂 **Project Structure**
-
-```
-API_monitor/
-├── server/                    # Backend API (Node.js + Socket.IO)
-├── client/                    # Frontend (React)
-│   ├── Dockerfile            # Frontend container build
-│   └── nginx.conf            # Nginx configuration
-├── scripts/                   # Deployment and diagnostic tools
-│   ├── deploy-full-stack.sh  # Full-stack deployment
-│   └── deploy-api-only.sh    # API-only deployment
-├── docker-compose.yml         # Multi-service deployment
-├── docker-compose.env.example # Environment variables example
-└── docs/                     # Documentation
-```
-
-## 🔧 **Troubleshooting**
-
-1. **500 Errors**: Run `./scripts/server-debug.sh` to diagnose
-2. **Port Conflicts**: Change PORT and restart container  
-3. **Docker Access**: Check Docker socket permissions
-4. **Log Parsing**: Check container logs for timestamp extraction
-5. **WebSocket Issues**: 
-   - Run `./scripts/test-websocket.sh [your-domain]` to test connectivity
-   - Check browser console for connection errors
-   - Verify Cloudflare WebSocket support is enabled
-   - For HTTPS domains, ensure certificates are valid
-
-## 🌐 **Production Deployment**
-
-For production with custom domain:
-
-```bash
-# 1. Set up server
-git clone <repository>
-cd API_monitor
-
-# 2. Configure environment
-echo 'PORT=5555' > .env
-echo 'NODE_ENV=production' >> .env
-
-# 3. Deploy
-docker compose up -d --build
-
-# 4. Test
-curl https://your-domain.com:5555/api/health
-```
-
-## 📝 **Development**
-
-```bash
-# Backend development
-cd server && npm run dev
-
-# Frontend development  
-cd client && npm start
-
-# Full stack development
-npm run dev
-```
-
-## 📖 **Documentation**
-
-- [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)
-- [Deployment Guide](DEPLOYMENT.md)
-- [API Reference](docs/API.md)
+For issues and questions:
+1. Check the troubleshooting section
+2. Review the debug scripts
+3. Check container logs
+4. Open an issue on GitHub
 
 ---
 
-**🎯 Focus**: This project is optimized for **API-only backend deployment** with **external frontend management**. Perfect for multi-server container monitoring setups. 
+**Note**: This application uses real Docker API endpoints for accurate container monitoring. It does not provide system-level CPU/memory stats as those are not available through the Docker API. Instead, it focuses on container-specific resource usage and Docker system information. 

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Monitor, Container, Activity, Moon, Sun, Server } from 'lucide-react';
-import ServerList from './components/ServerList';
-import ContainerList from './components/ContainerList';
-import LogMonitoringDashboard from './components/LogMonitoringDashboard';
+import ServerList from './components/ServerList.jsx';
+import ContainerList from './components/ContainerList.jsx';
+import LogMonitoringDashboard from './components/LogMonitoringDashboard.jsx';
 import socketService from './services/socketService';
 
 function App() {
@@ -140,7 +140,7 @@ function App() {
             >
               <Monitor className="h-8 w-8 text-blue-600 dark:text-blue-400 mr-3" />
               <div>
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Container Log Monitor</h1>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Logs Monitor</h1>
                 <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300">
                   {getBreadcrumbs().map((breadcrumb, index) => (
                     <React.Fragment key={index}>

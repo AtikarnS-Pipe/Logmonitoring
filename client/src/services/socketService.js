@@ -1,5 +1,13 @@
 import { io } from 'socket.io-client';
 
+/**
+ * Socket.IO service for multi-server WebSocket connections
+ * 
+ * Environment variables used:
+ * - VITE_API_URL: Override API server URL
+ * - VITE_SERVER_PORT: Backend server port (default: 5555)
+ * - VITE_SOCKET_URL: Override socket server URL (optional)
+ */
 class SocketService {
   constructor() {
     this.sockets = new Map(); // serverUrl -> socket instance
@@ -34,12 +42,12 @@ class SocketService {
   }
 
   connect(serverUrl = null) {
-    // Get server URL - prioritize parameter, then environment, then defaults
-    let url = serverUrl || process.env.REACT_APP_API_URL;
+    // Get server URL - prioritize parameter, then socket-specific env, then API env, then defaults
+    let url = serverUrl || import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL;
     
     if (!url) {
-      url = process.env.NODE_ENV === 'development' 
-        ? 'http://localhost:5001' 
+      url = import.meta.env.DEV 
+        ? `http://localhost:${import.meta.env.VITE_SERVER_PORT || 5555}` 
         : window.location.origin;
     }
 
@@ -70,7 +78,7 @@ class SocketService {
       // Force secure connection for HTTPS sites
       secure: window.location.protocol === 'https:',
       // Allow self-signed certificates in development
-      rejectUnauthorized: process.env.NODE_ENV === 'production',
+      rejectUnauthorized: import.meta.env.PROD,
     });
 
     socket.on('connect', () => {
@@ -108,7 +116,7 @@ class SocketService {
       }
     } else {
       // Disconnect all servers
-      this.sockets.forEach((socket, url) => {
+      this.sockets.forEach((socket, _url) => {
         socket.disconnect();
       });
       this.sockets.clear();
@@ -152,7 +160,7 @@ class SocketService {
     this.listeners.delete(event);
     
     // Remove from all sockets
-    this.sockets.forEach((socket, url) => {
+    this.sockets.forEach((socket, _url) => {
       socket.removeAllListeners(event);
     });
     console.log(`SocketService: All listeners removed for ${event}`);

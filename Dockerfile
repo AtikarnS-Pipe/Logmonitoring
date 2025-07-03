@@ -27,16 +27,19 @@ COPY package*.json ./
 COPY server/package*.json ./server/
 
 # Install server dependencies
-RUN npm ci --only=production
+RUN npm install --omit=dev
 
 # Copy server source code
 COPY server/ ./server/
+
+# Copy scripts directory
+COPY scripts/ ./scripts/
 
 # Stage 3: Production image
 FROM node:18-alpine
 
 # Install required packages
-RUN apk add --no-cache curl shadow
+RUN apk add --no-cache curl
 
 # Set working directory
 WORKDIR /app
@@ -46,10 +49,13 @@ COPY package*.json ./
 COPY server/package*.json ./server/
 
 # Install dependencies
-RUN npm ci --only=production
+RUN npm install --omit=dev
 
 # Copy server source code
 COPY server/ ./server/
+
+# Copy scripts directory
+COPY scripts/ ./scripts/
 
 # Copy startup script
 COPY scripts/start.sh /usr/local/bin/start.sh

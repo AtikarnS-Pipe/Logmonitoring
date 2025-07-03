@@ -1,10 +1,13 @@
+version: '3.8'
+
 services:
   # API Service (Backend)
   api-service:
     build: .
     container_name: log-monitor-api
+    privileged: true
     ports:
-      - "${API_PORT:-5001}:5001"
+      - "5555:5001"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
@@ -20,6 +23,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    depends_on:
+      - python-stats
 
   # Frontend Service (React + Nginx)
   frontend-service:
@@ -28,7 +33,7 @@ services:
       dockerfile: Dockerfile
     container_name: log-monitor-frontend
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "8888:80"
     environment:
       - NODE_ENV=production
       - REACT_APP_API_URL=
@@ -39,6 +44,53 @@ services:
       - api-service
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # # Python Stats Server (FastAPI with psutil)
+  # python-stats:
+  #   build: 
+  #     context: ./python-stats
+  #     dockerfile: Dockerfile
+  #   container_name: python-stats-server
+  #   ports:
+  #     - "9111:9111"
+  #   volumes:
+  #     - /proc:/host/proc:ro
+  #     - /sys:/host/sys:ro
+  #     - /:/host:ro
+  #   environment:
+  #     - PYTHONUNBUFFERED=1
+  #   networks:
+  #     - monitoring
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:9111/health')"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 40s
+
+  # Host Stats Server (Node.js fallback)
+  host-stats:
+    build: .
+    container_name: host-stats-server
+    command: ["node", "scripts/host-stats-server.js"]
+    ports:
+      - "9110:9110"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro
+    environment:
+      - NODE_ENV=production
+    networks:
+      - monitoring
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -f http://localhost:9110/stats"]
       interval: 30s
       timeout: 10s
       retries: 3

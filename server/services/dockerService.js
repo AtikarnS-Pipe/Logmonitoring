@@ -283,6 +283,14 @@ class DockerService {
     };
   }
 
+
+
+
+
+
+
+
+
   async getSystemStats() {
     try {
       // Get container counts
@@ -290,13 +298,11 @@ class DockerService {
       const runningCount = containers.filter(c => c.state === 'running').length;
       const stoppedCount = containers.length - runningCount;
 
-      // Get system info
+      // Get Docker system info (this is a real Docker API endpoint)
       const systemInfo = await this.docker.info();
       
-      // Get system CPU and memory stats
-      const cpuStats = await this.getCpuUsage();
-      const memoryStats = await this.getMemoryUsage();
-      const storageStats = await this.getStorageUsage();
+      // Get Docker system df (disk usage for Docker objects)
+      const systemDf = await this.docker.df();
 
       return {
         containers: {
@@ -304,14 +310,18 @@ class DockerService {
           stopped: stoppedCount,
           total: containers.length
         },
-        cpu: cpuStats,
-        memory: memoryStats,
-        storage: storageStats,
-        system: {
-          dockerVersion: systemInfo.ServerVersion,
+        docker: {
+          version: systemInfo.ServerVersion,
           architecture: systemInfo.Architecture,
           operatingSystem: systemInfo.OperatingSystem,
           kernelVersion: systemInfo.KernelVersion
+        },
+        storage: {
+          layersSize: systemDf.LayersSize,
+          images: systemDf.Images.length,
+          containers: systemDf.Containers.length,
+          volumes: systemDf.Volumes.length,
+          buildCache: systemDf.BuildCache.length
         }
       };
     } catch (error) {
@@ -320,140 +330,139 @@ class DockerService {
     }
   }
 
-  async getCpuUsage() {
+  // Get container stats (real Docker API endpoint)
+  async getContainerStats(containerId) {
     try {
-      // Get CPU stats from system
-      const fs = require('fs');
-      const os = require('os');
-
-      // For Linux systems, read from /proc/stat
-      if (process.platform === 'linux') {
-        try {
-          const cpuinfo = fs.readFileSync('/proc/stat', 'utf8');
-          const lines = cpuinfo.split('\n');
-          const cpuLine = lines[0];
-          const cpuTimes = cpuLine.split(/\s+/).slice(1).map(Number);
-          
-          const idle = cpuTimes[3];
-          const total = cpuTimes.reduce((acc, time) => acc + time, 0);
-          const usage = Math.round(((total - idle) / total) * 100);
-          
-          return {
-            usage: usage,
-            cores: os.cpus().length
+      const container = this.docker.getContainer(containerId);
+      const stats = await container.stats({ stream: false });
+      
+      // Calculate CPU percentage
+      const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - stats.precpu_stats.cpu_usage.total_usage;
+      const systemDelta = stats.cpu_stats.system_cpu_usage - stats.precpu_stats.system_cpu_usage;
+      const cpuPercentage = systemDelta > 0 ? (cpuDelta / systemDelta) * stats.cpu_stats.online_cpus * 100 : 0;
+      
+      // Calculate memory usage
+      const memoryUsage = stats.memory_stats.usage || 0;
+      const memoryLimit = stats.memory_stats.limit || 0;
+      const memoryPercentage = memoryLimit > 0 ? (memoryUsage / memoryLimit) * 100 : 0;
+      
+      // Calculate network stats
+      const networkStats = {};
+      if (stats.networks) {
+        Object.keys(stats.networks).forEach(interfaceName => {
+          const net = stats.networks[interfaceName];
+          networkStats[interfaceName] = {
+            rxBytes: net.rx_bytes,
+            txBytes: net.tx_bytes,
+            rxPackets: net.rx_packets,
+            txPackets: net.tx_packets,
+            rxErrors: net.rx_errors,
+            txErrors: net.tx_errors,
+            rxDropped: net.rx_dropped,
+            txDropped: net.tx_dropped
           };
-        } catch {
-          // Fallback to OS module
-          const cpus = os.cpus();
-          let totalIdle = 0;
-          let totalTick = 0;
-          
-          cpus.forEach(cpu => {
-            for (const type in cpu.times) {
-              totalTick += cpu.times[type];
-            }
-            totalIdle += cpu.times.idle;
-          });
-          
-          const usage = Math.round(100 - ~~(100 * totalIdle / totalTick));
-          
-          return {
-            usage: usage,
-            cores: cpus.length
-          };
-        }
-      } else {
-        // For other platforms, use load average as approximation
-        const loadAvg = os.loadavg()[0];
-        const cpuCount = os.cpus().length;
-        const usage = Math.min(Math.round((loadAvg / cpuCount) * 100), 100);
-        
-        return {
-          usage: usage,
-          cores: cpuCount
-        };
+        });
       }
-    } catch (error) {
-      console.error('Error getting CPU usage:', error);
+      
+      // Calculate block I/O stats
+      const blockStats = stats.blkio_stats || {};
+      const blockRead = blockStats.io_service_bytes_recursive?.find(s => s.op === 'Read')?.value || 0;
+      const blockWrite = blockStats.io_service_bytes_recursive?.find(s => s.op === 'Write')?.value || 0;
+      
       return {
-        usage: 0,
-        cores: require('os').cpus().length
+        timestamp: new Date().toISOString(),
+        cpu: {
+          usage: Math.round(cpuPercentage * 100) / 100,
+          cores: stats.cpu_stats.online_cpus,
+          totalUsage: stats.cpu_stats.cpu_usage.total_usage,
+          systemUsage: stats.cpu_stats.system_cpu_usage
+        },
+        memory: {
+          usage: memoryUsage,
+          limit: memoryLimit,
+          percentage: Math.round(memoryPercentage * 100) / 100,
+          maxUsage: stats.memory_stats.max_usage || 0,
+          stats: stats.memory_stats.stats || {}
+        },
+        network: networkStats,
+        blockIO: {
+          read: blockRead,
+          write: blockWrite
+        },
+        pids: stats.pids_stats.current || 0
       };
+    } catch (error) {
+      console.error(`Error getting stats for container ${containerId}:`, error);
+      throw error;
     }
   }
 
-  async getMemoryUsage() {
+  // Get container resource usage summary
+  async getContainerResourceUsage(containerId) {
     try {
-      const os = require('os');
-      const totalMemory = os.totalmem();
-      const freeMemory = os.freemem();
-      const usedMemory = totalMemory - freeMemory;
+      const stats = await this.getContainerStats(containerId);
       
       return {
-        total: Math.round(totalMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
-        used: Math.round(usedMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
-        free: Math.round(freeMemory / (1024 * 1024 * 1024) * 100) / 100, // GB
-        percentage: Math.round((usedMemory / totalMemory) * 100)
+        containerId,
+        timestamp: stats.timestamp,
+        cpu: {
+          usage: stats.cpu.usage,
+          cores: stats.cpu.cores
+        },
+        memory: {
+          usage: Math.round(stats.memory.usage / (1024 * 1024) * 100) / 100, // MB
+          limit: Math.round(stats.memory.limit / (1024 * 1024) * 100) / 100, // MB
+          percentage: stats.memory.percentage
+        },
+        network: {
+          totalRx: Object.values(stats.network).reduce((sum, net) => sum + net.rxBytes, 0),
+          totalTx: Object.values(stats.network).reduce((sum, net) => sum + net.txBytes, 0)
+        },
+        blockIO: {
+          read: Math.round(stats.blockIO.read / (1024 * 1024) * 100) / 100, // MB
+          write: Math.round(stats.blockIO.write / (1024 * 1024) * 100) / 100 // MB
+        },
+        pids: stats.pids
       };
     } catch (error) {
-      console.error('Error getting memory usage:', error);
-      return {
-        total: 0,
-        used: 0,
-        free: 0,
-        percentage: 0
-      };
+      console.error(`Error getting resource usage for container ${containerId}:`, error);
+      throw error;
     }
   }
 
-  async getStorageUsage() {
+  // Get all containers with their resource usage
+  async getContainersWithStats() {
     try {
-      const fs = require('fs');
-      const path = require('path');
+      const containers = await this.getContainers();
+      const containersWithStats = [];
       
-      // Get disk usage for the root filesystem
-      if (process.platform === 'linux' || process.platform === 'darwin') {
-        const { execSync } = require('child_process');
+      for (const container of containers) {
         try {
-          const dfOutput = execSync('df / --output=size,used,avail', { encoding: 'utf8' });
-          const lines = dfOutput.trim().split('\n');
-          if (lines.length > 1) {
-            const [, size, used, available] = lines[1].split(/\s+/).map(Number);
-            
-            // Convert from KB to GB
-            const totalGB = Math.round(size / (1024 * 1024) * 100) / 100;
-            const usedGB = Math.round(used / (1024 * 1024) * 100) / 100;
-            const freeGB = Math.round(available / (1024 * 1024) * 100) / 100;
-            const percentage = Math.round((used / size) * 100);
-            
-            return {
-              total: totalGB,
-              used: usedGB,
-              free: freeGB,
-              percentage: percentage
-            };
+          if (container.state === 'running') {
+            const resourceUsage = await this.getContainerResourceUsage(container.id);
+            containersWithStats.push({
+              ...container,
+              resourceUsage
+            });
+          } else {
+            containersWithStats.push({
+              ...container,
+              resourceUsage: null
+            });
           }
-        } catch {
-          // Fallback method
+        } catch (error) {
+          console.error(`Error getting stats for container ${container.id}:`, error);
+          containersWithStats.push({
+            ...container,
+            resourceUsage: null
+          });
         }
       }
       
-      // Windows or fallback method
-      const stats = fs.statSync('/');
-      return {
-        total: 0,
-        used: 0,
-        free: 0,
-        percentage: 0
-      };
+      return containersWithStats;
     } catch (error) {
-      console.error('Error getting storage usage:', error);
-      return {
-        total: 0,
-        used: 0,
-        free: 0,
-        percentage: 0
-      };
+      console.error('Error getting containers with stats:', error);
+      throw error;
     }
   }
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Activity, AlertTriangle, CheckCircle, Clock, Terminal, Star } from 'lucide-react';
 import multiServerAPI from '../services/api';
 import socketService from '../services/socketService';

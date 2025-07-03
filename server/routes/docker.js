@@ -36,8 +36,6 @@ router.get('/containers/:id', async (req, res) => {
   }
 });
 
-
-
 // Get container logs
 router.get('/containers/:id/logs', async (req, res) => {
   try {
@@ -272,13 +270,63 @@ router.get('/containers/:id/monitor/lock-status', async (req, res) => {
   }
 });
 
-// Get system statistics
+// Get Docker system statistics (containers, images, volumes, etc.)
 router.get('/system/stats', async (req, res) => {
   try {
     const stats = await dockerService.getSystemStats();
     res.json({
       success: true,
       data: stats
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get container stats (real Docker API)
+router.get('/containers/:id/stats', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const stats = await dockerService.getContainerStats(id);
+    res.json({
+      success: true,
+      data: stats
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get container resource usage summary
+router.get('/containers/:id/resources', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const resourceUsage = await dockerService.getContainerResourceUsage(id);
+    res.json({
+      success: true,
+      data: resourceUsage
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get all containers with their resource usage
+router.get('/containers-with-stats', async (req, res) => {
+  try {
+    const containersWithStats = await dockerService.getContainersWithStats();
+    res.json({
+      success: true,
+      data: containersWithStats
     });
   } catch (error) {
     res.status(500).json({
