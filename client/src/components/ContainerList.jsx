@@ -449,13 +449,14 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {sortedAndFilteredContainers.map((container) => {
                   const isMonitorable = canBeMonitored(container.state);
+                  const isLogsApi = container.name === "log-monitor-api";
                   return (
                     <tr
                       key={container.id}
-                      onClick={() => onContainerSelect(container)}
-                      className={`hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 cursor-pointer ${
-                        !isMonitorable ? "opacity-60" : ""
-                      }`}
+                      onClick={isLogsApi ? undefined : () => onContainerSelect(container)}
+                      className={`transition-colors duration-150
+                        ${!isMonitorable ? "opacity-60" : ""}
+                        ${isLogsApi ? "cursor-not-allowed" : "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"}`}
                     >
                       {/* Container Name */}
                       <td className="px-6 py-4 whitespace-nowrap">
