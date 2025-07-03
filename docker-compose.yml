@@ -24,7 +24,7 @@ services:
       retries: 3
       start_period: 40s
     depends_on:
-      - python-stats
+      - host-stats
 
   # Frontend Service (React + Nginx)
   frontend-service:

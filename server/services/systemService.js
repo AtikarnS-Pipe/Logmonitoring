@@ -37,23 +37,23 @@ class SystemService {
 
   // Fetch stats from external stats servers (when running in Docker)
   async fetchHostStats() {
-    // Try Python stats server first (more comprehensive)
-    try {
-      const pythonStats = await this.fetchFromServer('python-stats', 9111, '/stats');
-      if (pythonStats) {
-        console.log('✅ Using Python stats server (psutil)');
-        return this.transformPythonStats(pythonStats);
-      }
-    } catch (error) {
-      console.warn('⚠️  Python stats server not available, trying Node.js fallback:', error.message);
-    }
-
-    // Fallback to Node.js host-stats server
+    // Prefer Node.js host-stats server first (requested behavior)
     try {
       const nodeStats = await this.fetchFromServer('host-stats', 9110, '/stats');
       if (nodeStats) {
         console.log('✅ Using Node.js host-stats server');
         return nodeStats;
+      }
+    } catch (error) {
+      console.warn('⚠️  host-stats server not available, trying Python stats fallback:', error.message);
+    }
+
+    // Fallback to Python stats server (still useful on some hosts)
+    try {
+      const pythonStats = await this.fetchFromServer('python-stats', 9111, '/stats');
+      if (pythonStats) {
+        console.log('✅ Using Python stats server (psutil) as fallback');
+        return this.transformPythonStats(pythonStats);
       }
     } catch (error) {
       console.error('❌ Both stats servers failed:', error.message);
