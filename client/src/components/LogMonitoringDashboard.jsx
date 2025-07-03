@@ -6,7 +6,7 @@ import socketService from '../services/socketService';
 // Global tracking to prevent multiple instances
 let globalActiveContainer = null;
 
-const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, onRemoveFromFavorites, isFavorite }) => {
+const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, onRemoveFromFavorites, isFavorite, onToggleFavorite }) => {
   const [logHistory, setLogHistory] = useState([]);
   const [healthStats, setHealthStats] = useState(null);
   const [error, setError] = useState(null);
@@ -146,11 +146,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
   };
 
   const handleFavoriteToggle = () => {
-    if (isFavorite) {
-      onRemoveFromFavorites(container);
-    } else {
-      onAddToFavorites(container);
-    }
+    onToggleFavorite(container);
   };
 
   return (

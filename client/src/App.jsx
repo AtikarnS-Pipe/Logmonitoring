@@ -9,6 +9,10 @@ function App() {
   const [selectedServer, setSelectedServer] = useState(null);
   const [selectedContainer, setSelectedContainer] = useState(null);
   const [darkMode, setDarkMode] = useState(false);
+  
+  // Favorites state management
+  const FAVORITES_KEY = "containerFavorites";
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
 
   useEffect(() => {
     // Load dark mode preference
@@ -18,6 +22,47 @@ function App() {
       document.documentElement.classList.add('dark');
     }
   }, []);
+
+  // Load favorites when server changes
+  useEffect(() => {
+    if (!selectedServer) {
+      setFavoriteIds(new Set());
+      return;
+    }
+    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
+    const ids = new Set(stored[selectedServer.url] || []);
+    setFavoriteIds(ids);
+  }, [selectedServer]);
+
+  // Helper to persist favorites for current server
+  const persistFavorites = (idsSet) => {
+    if (!selectedServer) return;
+    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
+    stored[selectedServer.url] = Array.from(idsSet);
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(stored));
+  };
+
+  const addToFavorites = (container) => {
+    const newSet = new Set(favoriteIds);
+    newSet.add(container.id);
+    setFavoriteIds(newSet);
+    persistFavorites(newSet);
+  };
+
+  const removeFromFavorites = (container) => {
+    const newSet = new Set(favoriteIds);
+    newSet.delete(container.id);
+    setFavoriteIds(newSet);
+    persistFavorites(newSet);
+  };
+
+  const toggleFavorite = (container) => {
+    if (favoriteIds.has(container.id)) {
+      removeFromFavorites(container);
+    } else {
+      addToFavorites(container);
+    }
+  };
 
   const toggleDarkMode = () => {
     const newDarkMode = !darkMode;
@@ -68,6 +113,8 @@ function App() {
             server={selectedServer}
             onContainerSelect={handleContainerSelect}
             onBack={handleBackToServers}
+            favoriteIds={favoriteIds}
+            onToggleFavorite={toggleFavorite}
           />
         );
       case 'monitoring':
@@ -76,9 +123,10 @@ function App() {
             container={selectedContainer}
             server={selectedServer}
             onBack={handleBackToContainers}
-            onAddToFavorites={() => {}} // Placeholder - can be implemented later if needed
-            onRemoveFromFavorites={() => {}} // Placeholder
-            isFavorite={false} // Placeholder
+            onAddToFavorites={addToFavorites}
+            onRemoveFromFavorites={removeFromFavorites}
+            isFavorite={selectedContainer ? favoriteIds.has(selectedContainer.id) : false}
+            onToggleFavorite={toggleFavorite}
           />
         );
       default:

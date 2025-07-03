@@ -19,7 +19,7 @@ import {
 import ServerStats from "./ServerStats.jsx";
 import multiServerAPI from "../services/api";
 
-const ContainerList = ({ onContainerSelect, server, onBack }) => {
+const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Set(), onToggleFavorite }) => {
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,35 +31,11 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
   const [displayStats, setDisplayStats] = useState(null); // For smooth transitions
   const [loadingStats, setLoadingStats] = useState(false);
 
-  // Favorites handling ----------------------------------
-  const FAVORITES_KEY = "containerFavorites";
-  const [favoriteIds, setFavoriteIds] = useState(new Set());
-
-  // Load favorites when server changes
-  useEffect(() => {
-    if (!server) return;
-    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
-    const ids = new Set(stored[server.url] || []);
-    setFavoriteIds(ids);
-  }, [server]);
-
-  // Helper to persist favorites for current server
-  const persistFavorites = (idsSet) => {
-    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
-    stored[server.url] = Array.from(idsSet);
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(stored));
-  };
-
-  const toggleFavorite = (e, containerId) => {
+  const toggleFavorite = (e, container) => {
     e.stopPropagation(); // Prevent row click navigation
-    const newSet = new Set(favoriteIds);
-    if (newSet.has(containerId)) {
-      newSet.delete(containerId);
-    } else {
-      newSet.add(containerId);
+    if (onToggleFavorite) {
+      onToggleFavorite(container);
     }
-    setFavoriteIds(newSet);
-    persistFavorites(newSet);
   };
 
   useEffect(() => {
@@ -550,7 +526,7 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
                         </button>
                         {/* Favorite star icon */}
                         <button
-                          onClick={(e) => toggleFavorite(e, container.id)}
+                          onClick={(e) => toggleFavorite(e, container)}
                           title={favoriteIds.has(container.id) ? "Remove from favorites" : "Add to favorites"}
                           className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                         >
