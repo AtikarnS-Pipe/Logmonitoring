@@ -37,26 +37,16 @@ class SystemService {
 
   // Fetch stats from external stats servers (when running in Docker)
   async fetchHostStats() {
-    // Prefer Node.js host-stats server first (requested behavior)
+    // Query the Node.js host-stats server only
     try {
-      const nodeStats = await this.fetchFromServer('host-stats', 9110, '/stats');
-      if (nodeStats) {
-        console.log('✅ Using Node.js host-stats server');
-        return nodeStats;
+      const stats = await this.fetchFromServer('host-stats', 9110, '/stats');
+      if (stats) {
+        console.log('✅ host-stats server reachable');
+        return stats;
       }
+      throw new Error('host-stats server returned empty payload');
     } catch (error) {
-      console.warn('⚠️  host-stats server not available, trying Python stats fallback:', error.message);
-    }
-
-    // Fallback to Python stats server (still useful on some hosts)
-    try {
-      const pythonStats = await this.fetchFromServer('python-stats', 9111, '/stats');
-      if (pythonStats) {
-        console.log('✅ Using Python stats server (psutil) as fallback');
-        return this.transformPythonStats(pythonStats);
-      }
-    } catch (error) {
-      console.error('❌ Both stats servers failed:', error.message);
+      console.error('❌ host-stats server not available:', error.message);
       throw error;
     }
   }
@@ -101,28 +91,6 @@ class SystemService {
       
       req.end();
     });
-  }
-
-  // Transform Python stats to match our expected format
-  transformPythonStats(pythonStats) {
-    return {
-      cpu: {
-        usage: pythonStats.cpu.usage,
-        cores: pythonStats.cpu.cores
-      },
-      memory: {
-        total: pythonStats.memory.total,
-        used: pythonStats.memory.used,
-        free: pythonStats.memory.free,
-        percentage: pythonStats.memory.percentage
-      },
-      storage: {
-        total: pythonStats.storage.total,
-        used: pythonStats.storage.used,
-        free: pythonStats.storage.free,
-        percentage: pythonStats.storage.percentage
-      }
-    };
   }
 
   // Return CPU usage (percentage) and number of cores

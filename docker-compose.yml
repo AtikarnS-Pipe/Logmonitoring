@@ -49,30 +49,6 @@ services:
       retries: 3
       start_period: 40s
 
-  # # Python Stats Server (FastAPI with psutil)
-  # python-stats:
-  #   build: 
-  #     context: ./python-stats
-  #     dockerfile: Dockerfile
-  #   container_name: python-stats-server
-  #   ports:
-  #     - "9111:9111"
-  #   volumes:
-  #     - /proc:/host/proc:ro
-  #     - /sys:/host/sys:ro
-  #     - /:/host:ro
-  #   environment:
-  #     - PYTHONUNBUFFERED=1
-  #   networks:
-  #     - monitoring
-  #   restart: unless-stopped
-  #   healthcheck:
-  #     test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:9111/health')"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 40s
-
   # Host Stats Server (Node.js fallback)
   host-stats:
     build: .

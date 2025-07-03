@@ -14,6 +14,7 @@ import {
   ChevronUp,
   ChevronDown,
   Loader,
+  Star,
 } from "lucide-react";
 import ServerStats from "./ServerStats.jsx";
 import multiServerAPI from "../services/api";
@@ -29,6 +30,37 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
   const [serverStats, setServerStats] = useState(null);
   const [displayStats, setDisplayStats] = useState(null); // For smooth transitions
   const [loadingStats, setLoadingStats] = useState(false);
+
+  // Favorites handling ----------------------------------
+  const FAVORITES_KEY = "containerFavorites";
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
+
+  // Load favorites when server changes
+  useEffect(() => {
+    if (!server) return;
+    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
+    const ids = new Set(stored[server.url] || []);
+    setFavoriteIds(ids);
+  }, [server]);
+
+  // Helper to persist favorites for current server
+  const persistFavorites = (idsSet) => {
+    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{}");
+    stored[server.url] = Array.from(idsSet);
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(stored));
+  };
+
+  const toggleFavorite = (e, containerId) => {
+    e.stopPropagation(); // Prevent row click navigation
+    const newSet = new Set(favoriteIds);
+    if (newSet.has(containerId)) {
+      newSet.delete(containerId);
+    } else {
+      newSet.add(containerId);
+    }
+    setFavoriteIds(newSet);
+    persistFavorites(newSet);
+  };
 
   useEffect(() => {
     if (server) {
@@ -506,7 +538,7 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
                           </td>
 
                       {/* Actions */}
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium flex items-center gap-2">
                         <button
                           className={`inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md transition-colors duration-200 ${
                             isMonitorable
@@ -515,6 +547,16 @@ const ContainerList = ({ onContainerSelect, server, onBack }) => {
                           }`}
                         >
                           {isMonitorable ? "Monitor Logs" : "View Details"}
+                        </button>
+                        {/* Favorite star icon */}
+                        <button
+                          onClick={(e) => toggleFavorite(e, container.id)}
+                          title={favoriteIds.has(container.id) ? "Remove from favorites" : "Add to favorites"}
+                          className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                        >
+                          <Star
+                            className={`h-4 w-4 ${favoriteIds.has(container.id) ? 'text-yellow-400 fill-current' : 'text-gray-400'}`}
+                          />
                         </button>
                         {!isMonitorable && (
                           <div className="mt-1 flex items-center text-xs text-yellow-600 dark:text-yellow-400">

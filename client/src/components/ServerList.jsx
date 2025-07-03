@@ -33,11 +33,8 @@ function ServerList({ onServerSelect, selectedServer }) {
     try {
       const dockerAPI = multiServerAPI.createDockerAPI(serverUrl);
       
-      // Fetch both Docker stats and system stats in parallel
-      const [dockerResponse, systemResponse] = await Promise.all([
-        dockerAPI.getSystemStats(),
-        dockerAPI.getSystemStats().catch(() => null) // Fallback if system stats fail
-      ]);
+      // Fetch Docker stats (container counts, storage, etc.)
+      const dockerResponse = await dockerAPI.getSystemStats();
 
       // Try to get system stats from the new endpoint
       let systemStats = null;
@@ -399,9 +396,13 @@ function ServerList({ onServerSelect, selectedServer }) {
         <div className="flex items-center justify-between">
         <div className="flex items-center">
           <Server className="h-6 w-6 text-blue-600 dark:text-blue-400 mr-3" />
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mr-3">
             Servers
           </h2>
+          <a className="text-sm text-gray-600 dark:text-gray-300 underline"
+          href="https://docs.google.com/spreadsheets/d/1Dn6hYVZOGGXr2pO5hBwZGoSXlCiFeGhS7ktNhTTAWm8/edit?gid=368575825#gid=368575825"
+          target="_blank"
+          >Server list</a>
         </div>
         <div className="flex items-center space-x-3">
           <button

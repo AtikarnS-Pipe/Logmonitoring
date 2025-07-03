@@ -120,33 +120,36 @@ export class MultiServerAPI {
       getLogHistory: (containerId, limit = 100) => 
         api.get(`/api/docker/containers/${containerId}/monitor/logs?limit=${limit}`),
       
-      // Get health statistics
+      // Get health statistics for monitored logs
       getHealthStats: (containerId) => 
         api.get(`/api/docker/containers/${containerId}/monitor/stats`),
       
       // Get API activity summary
       getApiActivity: (containerId, minutes = 5) => 
         api.get(`/api/docker/containers/${containerId}/monitor/activity?minutes=${minutes}`),
-
+      
       // Force stop monitoring (clears locks)
       forceStopLogMonitoring: (containerId) =>
         api.post(`/api/docker/containers/${containerId}/monitor/force-stop`),
-
+      
       // Get detailed monitoring status including locks
       getDetailedMonitoringStatus: () => 
         api.get('/api/docker/monitor/status/detailed'),
-
+      
       // Clear all locks (emergency use)
       clearAllLocks: () => 
         api.post('/api/docker/monitor/clear-locks'),
-
+      
       // Check lock status for specific container
       getLockStatus: (containerId) =>
         api.get(`/api/docker/containers/${containerId}/monitor/lock-status`),
-
-      // Get system statistics
-      getSystemStats: () => api.get('/api/system/stats'),
-
+      
+      // Get Docker (daemon) statistics – container counts, images, volumes, etc.
+      getSystemStats: () => api.get('/api/docker/system/stats'),
+      
+      // Get host-level CPU / memory / storage statistics
+      getHostSystemStats: () => api.get('/api/system/stats'),
+      
       // Get container stats (real Docker API)
       getContainerStats: (containerId) => 
         api.get(`/api/docker/containers/${containerId}/stats`),

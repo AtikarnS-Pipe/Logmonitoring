@@ -3,37 +3,20 @@ import { Monitor, Container, Activity, Moon, Sun, Server } from 'lucide-react';
 import ServerList from './components/ServerList.jsx';
 import ContainerList from './components/ContainerList.jsx';
 import LogMonitoringDashboard from './components/LogMonitoringDashboard.jsx';
-import socketService from './services/socketService';
 
 function App() {
   const [currentView, setCurrentView] = useState('servers'); // servers, containers, monitoring
   const [selectedServer, setSelectedServer] = useState(null);
   const [selectedContainer, setSelectedContainer] = useState(null);
-  const [isConnected, setIsConnected] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
-    // Initialize socket connection
-    socketService.connect();
-    
-    socketService.on('connect', () => {
-      setIsConnected(true);
-    });
-
-    socketService.on('disconnect', () => {
-      setIsConnected(false);
-    });
-
     // Load dark mode preference
     const savedDarkMode = localStorage.getItem('darkMode') === 'true';
     setDarkMode(savedDarkMode);
     if (savedDarkMode) {
       document.documentElement.classList.add('dark');
     }
-
-    return () => {
-      socketService.disconnect();
-    };
   }, []);
 
   const toggleDarkMode = () => {
@@ -163,13 +146,6 @@ function App() {
                 {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
               </button>
 
-              <div className="flex items-center">
-                <div className={`w-3 h-3 rounded-full mr-2 ${isConnected ? 'bg-green-500' : 'bg-red-500'}`}></div>
-                <span className="text-sm text-gray-600 dark:text-gray-300">
-                  {isConnected ? 'Connected' : 'Disconnected'}
-                </span>
-              </div>
-              
               <nav className="flex space-x-1">
                 <button
                   onClick={() => setCurrentView('servers')}
