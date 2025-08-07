@@ -36,7 +36,7 @@ COPY server/ ./server/
 COPY scripts/ ./scripts/
 
 # Stage 3: Production image
-FROM node:18-alpine
+FROM --platform=linux/amd64 node:18-alpine
 
 # Install required packages
 RUN apk add --no-cache curl
@@ -62,11 +62,11 @@ COPY scripts/start.sh /usr/local/bin/start.sh
 RUN chmod +x /usr/local/bin/start.sh
 
 # Expose port
-EXPOSE 5001
+EXPOSE 5555
 
 # Add health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:5001/api/health || exit 1
+  CMD curl -f http://localhost:5555/api/health || exit 1
 
 # Use startup script that handles Docker socket permissions
 CMD ["/usr/local/bin/start.sh"] 
