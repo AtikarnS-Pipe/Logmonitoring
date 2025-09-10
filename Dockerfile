@@ -36,7 +36,7 @@ COPY server/ ./server/
 COPY scripts/ ./scripts/
 
 # Stage 3: Production image
-FROM --platform=linux/amd64 node:18-alpine
+FROM node:18-alpine
 
 # Install required packages
 RUN apk add --no-cache curl
