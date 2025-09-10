@@ -1,23 +1,26 @@
 import { useState, useEffect, useCallback } from "react";
 import ServerStats from "./ServerStats.jsx";
+import ServerSummaryCards from "./ServerSummaryCards.jsx";
+import ServerControls from "./ServerControls.jsx";
 import {
   Server,
-  Plus,
   Trash2,
   CheckCircle,
   XCircle,
   Loader,
-  ChevronUp,
-  ChevronDown,
-  RefreshCw,
+  PenSquare,
 } from "lucide-react";
 import multiServerAPI from "../services/api";
 
 function ServerList({ onServerSelect, selectedServer }) {
   const [servers, setServers] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editingServer, setEditingServer] = useState(null);
   const [newServerName, setNewServerName] = useState("");
   const [newServerUrl, setNewServerUrl] = useState("");
+  const [editServerName, setEditServerName] = useState("");
+  const [editServerUrl, setEditServerUrl] = useState("");
   const [testingServers, setTestingServers] = useState(new Set());
   const [serverStatus, setServerStatus] = useState(new Map());
   const [serverStats, setServerStats] = useState(new Map());
@@ -26,6 +29,10 @@ function ServerList({ onServerSelect, selectedServer }) {
   const [sortBy, setSortBy] = useState("name"); // 'name' or 'status'
   const [sortDirection, setSortDirection] = useState("asc"); // 'asc' or 'desc'
   const [refreshingAll, setRefreshingAll] = useState(false);
+
+  // New states for search and filter
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'online', 'offline'
 
   const fetchServerStats = useCallback(
     async (serverUrl) => {
@@ -119,6 +126,11 @@ function ServerList({ onServerSelect, selectedServer }) {
         }
       });
     };
+
+    servers.forEach((server) => {
+      const status = serverStatus.get(server.url);
+      console.log(`Server: ${server.name}, Status:`, status);
+    });
 
     // Set up interval to refresh stats every 5 seconds
     const interval = setInterval(refreshStats, 5000);
@@ -252,6 +264,83 @@ function ServerList({ onServerSelect, selectedServer }) {
     setShowAddForm(false);
   };
 
+  const editServer = async () => {
+    if (!editServerName.trim() || !editServerUrl.trim()) {
+      alert("Please enter both server name and URL");
+      return;
+    }
+
+    // Validate URL format
+    try {
+      new URL(editServerUrl);
+    } catch {
+      alert("Please enter a valid URL (e.g., https://api.example.com)");
+      return;
+    }
+
+    // Test server connection first if URL changed
+    if (editServerUrl !== editingServer.url) {
+      setTestingServers((prev) => new Set(prev).add(editServerUrl));
+      const testResult = await multiServerAPI.testServer(editServerUrl);
+      setTestingServers((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(editServerUrl);
+        return newSet;
+      });
+
+      if (!testResult.success) {
+        alert(`Cannot connect to server: ${testResult.error}`);
+        return;
+      }
+    }
+
+    // Update server in the list
+    const updatedServers = servers.map((server) =>
+      server.id === editingServer.id
+        ? { ...server, name: editServerName.trim(), url: editServerUrl.trim() }
+        : server
+    );
+
+    setServers(updatedServers);
+    saveServers(updatedServers);
+
+    // Update API service if URL changed
+    if (editServerUrl !== editingServer.url) {
+      multiServerAPI.removeServer(editingServer.url);
+      multiServerAPI.addServer(editServerUrl, editServerName.trim());
+
+      // Remove old status and stats
+      const newStatus = new Map(serverStatus);
+      newStatus.delete(editingServer.url);
+      setServerStatus(newStatus);
+
+      const newStats = new Map(serverStats);
+      newStats.delete(editingServer.url);
+      setServerStats(newStats);
+
+      // Test new connection and fetch stats
+      testServerConnection(editServerUrl, false);
+      fetchServerStats(editServerUrl);
+    } else {
+      // Just update the name in API service
+      multiServerAPI.removeServer(editingServer.url);
+      multiServerAPI.addServer(editServerUrl, editServerName.trim());
+    }
+
+    // Reset edit form
+    setEditServerName("");
+    setEditServerUrl("");
+    setEditingServer(null);
+    setShowEditForm(false);
+  };
+
+  const handleEditServer = (server) => {
+    setEditingServer(server);
+    setEditServerName(server.name);
+    setEditServerUrl(server.url);
+    setShowEditForm(true);
+  };
+
   const removeServer = (serverId) => {
     const serverToRemove = servers.find((s) => s.id === serverId);
     if (serverToRemove) {
@@ -359,8 +448,34 @@ function ServerList({ onServerSelect, selectedServer }) {
     }
   };
 
+  // Filter and search servers
+  const getFilteredServers = () => {
+    let filteredServers = servers;
+
+    // Apply search filter
+    if (searchTerm.trim()) {
+      filteredServers = filteredServers.filter(
+        (server) =>
+          server.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          server.url.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    }
+
+    // Apply status filter
+    if (statusFilter !== "all") {
+      filteredServers = filteredServers.filter((server) => {
+        const status = serverStatus.get(server.url);
+        const isOnline = status && status.success;
+        return statusFilter === "online" ? isOnline : !isOnline;
+      });
+    }
+
+    return filteredServers;
+  };
+
   const getSortedServers = () => {
-    const sortedServers = [...servers].sort((a, b) => {
+    const filteredServers = getFilteredServers();
+    const sortedServers = [...filteredServers].sort((a, b) => {
       if (sortBy === "name") {
         const nameA = a.name.toLowerCase();
         const nameB = b.name.toLowerCase();
@@ -388,6 +503,17 @@ function ServerList({ onServerSelect, selectedServer }) {
     return sortedServers;
   };
 
+  // Calculate filtered servers and summary data
+  const filteredServers = getFilteredServers();
+  const sortedServers = getSortedServers();
+
+  const totalServers = filteredServers.length;
+  const onlineServers = filteredServers.filter((server) => {
+    const status = serverStatus.get(server.url);
+    return status && status.success;
+  }).length;
+  const offlineServers = totalServers - onlineServers;
+
   return (
     <>
       {/* Refreshing Banner */}
@@ -398,8 +524,9 @@ function ServerList({ onServerSelect, selectedServer }) {
         </div>
       )}
 
-      <div className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
+      <div className=" space-y-4">
+        {/* Page Header */}
+        {/* <div className="flex items-center justify-between mb-6">
           <div className="flex items-center">
             <Server className="h-6 w-6 text-blue-600 dark:text-blue-400 mr-3" />
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white mr-3">
@@ -413,75 +540,153 @@ function ServerList({ onServerSelect, selectedServer }) {
               Server list
             </a>
           </div>
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={refreshAllServers}
-              disabled={refreshingAll || servers.length === 0}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 flex items-center"
-            >
-              <RefreshCw
-                className={`h-4 w-4 mr-2 ${
-                  refreshingAll ? "animate-spin" : ""
-                }`}
-              />
-              {refreshingAll ? "Refreshing..." : "Refresh All"}
-            </button>
-            <button
-              onClick={() => setShowAddForm(!showAddForm)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Server
-            </button>
-          </div>
-        </div>
+          <button
+            onClick={refreshAllServers}
+            disabled={refreshingAll || servers.length === 0}
+            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 flex items-center"
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-2 ${refreshingAll ? "animate-spin" : ""}`}
+            />
+            {refreshingAll ? "Refreshing..." : "Refresh All"}
+          </button>
+        </div> */}
 
+        {/* Server Summary Cards */}
+        <ServerSummaryCards
+          totalServers={totalServers}
+          onlineServers={onlineServers}
+          offlineServers={offlineServers}
+        />
+
+        {/* Server Controls */}
+        <ServerControls
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          onAddServerClick={() => setShowAddForm(!showAddForm)}
+        />
+
+        {/* Add Server Modal */}
         {showAddForm && (
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700 shadow-lg">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Add New Server
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Server Name
-                </label>
-                <input
-                  type="text"
-                  value={newServerName}
-                  onChange={(e) => setNewServerName(e.target.value)}
-                  placeholder="e.g., Production Server"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
-                />
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                Add New Server
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+                Register a new server to monitor its status and performance.
+              </p>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newServerName}
+                    onChange={(e) => setNewServerName(e.target.value)}
+                    placeholder="Web server 01"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    URL
+                  </label>
+                  <input
+                    type="url"
+                    value={newServerUrl}
+                    onChange={(e) => setNewServerUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Server URL
-                </label>
-                <input
-                  type="url"
-                  value={newServerUrl}
-                  onChange={(e) => setNewServerUrl(e.target.value)}
-                  placeholder="https://api.example.com"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
-                />
-              </div>
-              <div className="flex justify-end space-x-3">
+
+              <div className="flex justify-end space-x-3 mt-6">
                 <button
                   onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100"
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={addServer}
                   disabled={testingServers.has(newServerUrl)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
                 >
                   {testingServers.has(newServerUrl) && (
                     <Loader className="h-4 w-4 mr-2 animate-spin" />
                   )}
-                  Add Server
+                  Add server
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Server Modal */}
+        {showEditForm && editingServer && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                Edit Server
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+                Update the server details to monitor its status and performance.
+              </p>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editServerName}
+                    onChange={(e) => setEditServerName(e.target.value)}
+                    placeholder="Web server 01"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    URL
+                  </label>
+                  <input
+                    type="url"
+                    value={editServerUrl}
+                    onChange={(e) => setEditServerUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowEditForm(false);
+                    setEditingServer(null);
+                    setEditServerName("");
+                    setEditServerUrl("");
+                  }}
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={editServer}
+                  disabled={testingServers.has(editServerUrl)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
+                >
+                  {testingServers.has(editServerUrl) && (
+                    <Loader className="h-4 w-4 mr-2 animate-spin" />
+                  )}
+                  Confirm
                 </button>
               </div>
             </div>
@@ -500,57 +705,9 @@ function ServerList({ onServerSelect, selectedServer }) {
           </div>
         ) : (
           <div className="space-y-3">
-            {/* Sorting Header */}
-            <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-900 rounded-lg px-4 py-2 border border-gray-200 dark:border-gray-700">
-              <div className="flex items-center space-x-4">
-                <button
-                  onClick={() => {
-                    if (sortBy === "name") {
-                      setSortDirection(
-                        sortDirection === "asc" ? "desc" : "asc"
-                      );
-                    } else {
-                      setSortBy("name");
-                      setSortDirection("asc");
-                    }
-                  }}
-                  className="flex items-center space-x-1 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
-                >
-                  <span>Server Name</span>
-                  {sortBy === "name" &&
-                    (sortDirection === "asc" ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    ))}
-                </button>
-                <button
-                  onClick={handleStatusSort}
-                  className="flex items-center space-x-1 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
-                >
-                  <span>Status</span>
-                  {sortBy === "status" &&
-                    (sortDirection === "asc" ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    ))}
-                </button>
-              </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">
-                {sortBy === "status"
-                  ? sortDirection === "asc"
-                    ? "Online first"
-                    : "Offline first"
-                  : sortDirection === "asc"
-                  ? "A-Z"
-                  : "Z-A"}
-              </div>
-            </div>
-
             {/* Server Cards Grid - Responsive */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              {getSortedServers().map((server) => {
+              {sortedServers.map((server) => {
                 const status = serverStatus.get(server.url);
                 const isSelected =
                   selectedServer && selectedServer.id === server.id;
@@ -568,7 +725,9 @@ function ServerList({ onServerSelect, selectedServer }) {
                     {/* Header with server info and actions */}
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
-                        <Server className="w-6 h-6 text-gray-600 dark:text-gray-400" />
+                        <div className="p-2 rounded-md bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                          <Server className="w-6 h-6 text-gray-600 dark:text-gray-300" />
+                        </div>
                         <div className="flex flex-col min-w-0">
                           <h4 className="font-semibold text-gray-900 dark:text-white transition-colors duration-200 truncate">
                             {server.name}
@@ -581,17 +740,31 @@ function ServerList({ onServerSelect, selectedServer }) {
 
                       {/* Status and Actions */}
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        {status && (
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-medium flex items-center gap-1 border ${
+                            status && status.success
+                              ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border-green-300 dark:border-green-500"
+                              : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 border-red-300 dark:border-red-500"
+                          }`}
+                        >
                           <span
-                            className={`px-2 py-1 rounded-full text-xs font-medium ${
-                              status.success
-                                ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-                                : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"
+                            className={`inline-block w-2 h-2 rounded-full ${
+                              status && status.success
+                                ? "bg-green-500"
+                                : "bg-red-500"
                             }`}
-                          >
-                            {status.success ? "Online" : "Offline"}
-                          </span>
-                        )}
+                          ></span>
+                          {status && status.success ? "Online" : "Offline"}
+                        </span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleEditServer(server);
+                          }}
+                          className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300 p-1 rounded hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                        >
+                          <PenSquare className="h-4 w-4" />
+                        </button>
 
                         <button
                           onClick={(e) => {
