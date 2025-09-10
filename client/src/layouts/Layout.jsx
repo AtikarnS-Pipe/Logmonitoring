@@ -15,6 +15,7 @@ import {
 function Layout() {
   const [darkMode, setDarkMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [currentTime, setCurrentTime] = useState(new Date());
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -29,6 +30,13 @@ function Layout() {
     // Load sidebar collapse preference
     const savedCollapsed = localStorage.getItem("sidebarCollapsed") === "true";
     setSidebarCollapsed(savedCollapsed);
+
+    // Update time every second
+    const timeInterval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+
+    return () => clearInterval(timeInterval);
   }, []);
 
   const toggleDarkMode = () => {
@@ -80,7 +88,11 @@ function Layout() {
 
   const isActive = (path) => {
     if (path === "/") {
-      return location.pathname === "/";
+      return (
+        location.pathname === "/" ||
+        location.pathname.startsWith("/containers") ||
+        location.pathname.startsWith("/monitoring")
+      );
     }
     return location.pathname.startsWith(path);
   };
@@ -246,13 +258,26 @@ function Layout() {
                     <Moon className="h-5 w-5" />
                   )}
                 </button>
-                <div className="text-sm text-gray-500 dark:text-gray-400">
-                  {new Date().toLocaleDateString("en-US", {
-                    weekday: "long",
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
+                <div className="w-[1px] h-[40px] bg-gray-300 dark:bg-gray-600">
+
+                </div>
+                <div className="text-sm text-gray-500 dark:text-gray-400 text-right">
+                  <div>
+                    {currentTime.toLocaleTimeString("en-GB", {
+                      hour12: false,
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
+                  </div>
+                  <div>
+                    {currentTime.toLocaleDateString("en-US", {
+                      weekday: "long",
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
