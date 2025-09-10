@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Monitor, Container, Activity, Moon, Sun, Server } from 'lucide-react';
+import Layout from "./components/Sidebar/Layout.jsx";
 import ServerList from './components/ServerList.jsx';
 import ContainerList from './components/ContainerList.jsx';
 import LogMonitoringDashboard from './components/LogMonitoringDashboard.jsx';
@@ -163,7 +164,7 @@ function App() {
 
   return (
     <div className="min-h-screen h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 transition-colors duration-300 flex flex-col">
-      <header className="bg-white dark:bg-gray-800 shadow-lg border-b border-gray-200 dark:border-gray-700 transition-colors duration-300">
+      {/* <header className="bg-white dark:bg-gray-800 shadow-lg border-b border-gray-200 dark:border-gray-700 transition-colors duration-300">
         <div className="mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-4">
             <div className="flex items-center cursor-pointer"
@@ -238,11 +239,17 @@ function App() {
             </div>
           </div>
         </div>
-      </header>
+      </header> */}
 
-      <main className="flex-1 mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 pb-4 overflow-auto">
-        {renderContent()}
-      </main>
+      <Layout
+      currentView={currentView}
+      setCurrentView={setCurrentView}
+      darkMode={darkMode}
+      toggleDarkMode={toggleDarkMode}
+      breadcrumbs={getBreadcrumbs()}
+    >
+      {renderContent()}
+    </Layout>
     </div>
   );
 }

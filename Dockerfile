@@ -57,9 +57,11 @@ COPY server/ ./server/
 # Copy scripts directory
 COPY scripts/ ./scripts/
 
-# Copy startup script
+# Copy startup script explicitly and debug
 COPY scripts/start.sh /usr/local/bin/start.sh
-RUN chmod +x /usr/local/bin/start.sh
+RUN ls -la /usr/local/bin/start.sh
+RUN sed -i 's/\r$//' /usr/local/bin/start.sh && chmod +x /usr/local/bin/start.sh
+RUN ls -la /usr/local/bin/start.sh
 
 # Expose port
 EXPOSE 5555

@@ -2,7 +2,7 @@
 
 # Startup script for Container Log Monitor (Privileged Container)
 
-echo "🚀 Starting Container Log Monitor (Privileged Mode)..."
+echo "Starting Container Log Monitor (Privileged Mode)..."
 
 # Check if Docker socket exists
 if [ ! -S /var/run/docker.sock ]; then
