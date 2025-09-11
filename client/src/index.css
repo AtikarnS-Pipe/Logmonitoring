@@ -3,7 +3,17 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 🔒 ปิด eye icon ของ Edge/Chrome */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
 
+input[type="password"]::-webkit-textfield-decoration-container,
+input[type="password"]::-webkit-inner-spin-button {
+  display: none !important;
+  -webkit-appearance: none;
+}
 
 /* Font family class */
 .font-display {

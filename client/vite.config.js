@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: parseInt(env.VITE_CLIENT_PORT) || 3001,
       proxy: {
+        "/backapi":{
+          target: `http://localhost:5007`,
+        },
         '/api': {
           target: `http://localhost:${env.VITE_SERVER_PORT || 5555}`,
           changeOrigin: true,

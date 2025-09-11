@@ -23,7 +23,7 @@ function ContainersPage() {
       setFavoriteIds(ids);
     } else {
       // If no server is selected, redirect to servers page
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [serverId, navigate]);
 
@@ -53,7 +53,7 @@ function ContainersPage() {
   };
 
   const handleBack = () => {
-    navigate("/");
+    navigate("/dashboard");
   };
 
   if (!selectedServer) {

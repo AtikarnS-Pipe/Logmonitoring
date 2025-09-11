@@ -122,7 +122,7 @@ function Layout() {
             className={`flex items-center cursor-pointer ${
               sidebarCollapsed ? "justify-center" : ""
             }`}
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/dashboard")}
           >
             <Activity className="h-8 w-8 text-white dark:text-white bg-blue-600 rounded-md p-1" />
             {!sidebarCollapsed && (
@@ -143,7 +143,7 @@ function Layout() {
           className={`flex-1 ${sidebarCollapsed ? "p-3.5" : "p-3"} space-y-2`}
         >
           <button
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/dashboard")}
             className={`w-full flex items-center ${
               sidebarCollapsed ? "justify-center px-1.5 py-2" : "px-3 py-2"
             } rounded-md text-sm font-medium transition-all duration-200 ${

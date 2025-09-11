@@ -7,11 +7,30 @@ import MonitoringPage from "./pages/MonitoringPage.jsx";
 import Loginstatus from "./components/Loginstatus.jsx";
 import ApexChart from "./components/Loginlog.jsx";
 
+import ProtectedRoute from "./components/ProtectedRoute.jsx"; 
+import Login from "./pages/Authentication/LoginPage.jsx";  
+import ForgotPassword from "./pages/Authentication/ForgotPasswordPage.jsx";
+import VerifyOtp from "./pages/Authentication/VerifyOtp.jsx";
+import ResetPassword from "./pages/Authentication/ResetPassword.jsx";
+
 function App() {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<Layout />}>
+        {/* Public route */}
+        <Route path="/" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/verify-otp" element={<VerifyOtp />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        {/* Protected routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<ServersPage />} />
           <Route path="containers/:serverId" element={<ContainersPage />} />
           <Route path="monitoring/:containerId" element={<MonitoringPage />} />
