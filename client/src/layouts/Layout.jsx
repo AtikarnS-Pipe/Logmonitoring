@@ -257,9 +257,7 @@ function Layout() {
                     <Moon className="h-5 w-5" />
                   )}
                 </button>
-                <div className="w-[1px] h-[40px] bg-gray-300 dark:bg-gray-600">
-
-                </div>
+                <div className="w-[1px] h-[40px] bg-gray-300 dark:bg-gray-600"></div>
                 <div className="text-sm text-gray-500 dark:text-gray-400 text-right">
                   <div>
                     {currentTime.toLocaleTimeString("en-GB", {

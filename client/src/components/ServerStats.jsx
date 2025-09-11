@@ -52,7 +52,7 @@ function ServerStats({
   );
 
   return (
-    <div className="flex gap-6 items-start w-full">
+    <div className="flex gap-3 items-start w-full">
       {/* Containers Section */}
       <div className="flex-shrink-0">
         <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
