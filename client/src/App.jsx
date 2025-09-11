@@ -4,6 +4,7 @@ import Layout from "./layouts/Layout.jsx";
 import ServersPage from "./pages/ServersPage.jsx";
 import ContainersPage from "./pages/ContainersPage.jsx";
 import MonitoringPage from "./pages/MonitoringPage.jsx";
+import Loginstatus from "./components/Loginstatus.jsx";
 import ApexChart from "./components/Loginlog.jsx";
 
 function App() {
@@ -14,7 +15,8 @@ function App() {
           <Route index element={<ServersPage />} />
           <Route path="containers/:serverId" element={<ContainersPage />} />
           <Route path="monitoring/:containerId" element={<MonitoringPage />} />
-          <Route path="Loginlog" element={<ApexChart />} />
+          <Route path="loginstatus" element={<Loginstatus />} />
+          <Route path="loginstatus/Loginlog" element={<ApexChart />} />
         </Route>
       </Routes>
     </Router>
