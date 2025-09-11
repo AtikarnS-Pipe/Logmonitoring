@@ -305,7 +305,7 @@ const ContainerList = ({
       <div className="flex flex-col h-full">
         {/* Fixed Header Section */}
         <div className="flex-shrink-0 space-y-4 pb-4">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-10">
             <div className="flex items-center">
               {onBack && (
                 <button

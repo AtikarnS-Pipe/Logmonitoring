@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+          '/backapi': {
+          target: `http://localhost:5007`,
+        },
         '/socket.io': {
           target: `http://localhost:${env.VITE_SERVER_PORT || 5555}`,
           changeOrigin: true,

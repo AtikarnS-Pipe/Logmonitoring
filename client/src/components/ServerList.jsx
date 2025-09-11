@@ -2,15 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import ServerStats from "./ServerStats.jsx";
 import ServerSummaryCards from "./ServerSummaryCards.jsx";
 import ServerControls from "./ServerControls.jsx";
-import {
-  Server,
-  Trash2,
-  CheckCircle,
-  XCircle,
-  Loader,
-  PenSquare,
-} from "lucide-react";
+import { Server, Trash2, Loader, PenSquare } from "lucide-react";
 import multiServerAPI from "../services/api";
+import { use } from "react";
 
 function ServerList({ onServerSelect, selectedServer }) {
   const [servers, setServers] = useState([]);
@@ -34,70 +28,81 @@ function ServerList({ onServerSelect, selectedServer }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'online', 'offline'
 
-  const fetchServerStats = useCallback(
-    async (serverUrl) => {
-      setLoadingStats((prev) => new Set(prev).add(serverUrl));
+  // Delete confirmation modal states
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [serverToDelete, setServerToDelete] = useState(null);
 
+  const fetchServerStats = useCallback(async (serverUrl) => {
+    // mark server as loading
+    setLoadingStats((prev) => new Set(prev).add(serverUrl));
+
+    try {
+      const dockerAPI = multiServerAPI.createDockerAPI(serverUrl);
+
+      // Fetch Docker stats (container counts, storage, etc.)
+      const dockerResponse = await dockerAPI.getSystemStats();
+
+      // Try to get system stats from the new endpoint
+      let systemStats = null;
       try {
-        const dockerAPI = multiServerAPI.createDockerAPI(serverUrl);
-
-        // Fetch Docker stats (container counts, storage, etc.)
-        const dockerResponse = await dockerAPI.getSystemStats();
-
-        // Try to get system stats from the new endpoint
-        let systemStats = null;
-        try {
-          const systemAPI = multiServerAPI.getServerAPI(serverUrl);
-          const systemStatsResponse = await systemAPI.get("/api/system/stats");
-          systemStats = systemStatsResponse.data.data;
-        } catch (error) {
-          console.warn(`System stats not available for ${serverUrl}:`, error);
-        }
-
-        // Combine the data
-        const combinedStats = {
-          containers: dockerResponse.data.data.containers,
-          docker: dockerResponse.data.data.docker,
-          storage: dockerResponse.data.data.storage,
-          system: systemStats
-            ? {
-                cpu: systemStats.cpu,
-                memory: systemStats.memory,
-                storage: systemStats.storage,
-              }
-            : null,
-        };
-
-        const newStats = new Map(serverStats);
-        newStats.set(serverUrl, combinedStats);
-        setServerStats(newStats);
+        const systemAPI = multiServerAPI.getServerAPI(serverUrl);
+        const systemStatsResponse = await systemAPI.get("/api/system/stats");
+        systemStats = systemStatsResponse.data.data;
       } catch (error) {
-        console.error(`Error fetching stats for ${serverUrl}:`, error);
-        // Set empty stats on error
-        const newStats = new Map(serverStats);
-        newStats.set(serverUrl, null);
-        setServerStats(newStats);
+        console.warn(`System stats not available for ${serverUrl}:`, error);
       }
 
-      setLoadingStats((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(serverUrl);
-        return newSet;
+      // Combine the data
+      const combinedStats = {
+        containers: dockerResponse.data.data.containers,
+        docker: dockerResponse.data.data.docker,
+        storage: dockerResponse.data.data.storage,
+        system: systemStats
+          ? {
+              cpu: systemStats.cpu,
+              memory: systemStats.memory,
+              storage: systemStats.storage,
+            }
+          : null,
+      };
+
+      // ✅ ใช้ functional update ปลอดภัย ไม่ต้องมี dependency
+      setServerStats((prev) => {
+        const next = new Map(prev);
+        next.set(serverUrl, combinedStats);
+        return next;
       });
-    },
-    [serverStats]
-  );
+    } catch (error) {
+      console.error(`Error fetching stats for ${serverUrl}:`, error);
+
+      // ✅ กัน UI วูบวาบ: เก็บค่าก่อนหน้าไว้ แต่ใส่ flag _stale
+      setServerStats((prev) => {
+        const next = new Map(prev);
+        const old = next.get(serverUrl);
+        if (old) {
+          next.set(serverUrl, { ...old, _stale: true });
+        }
+        return next;
+      });
+    } finally {
+      // remove server from loading set
+      setLoadingStats((prev) => {
+        const next = new Set(prev);
+        next.delete(serverUrl);
+        return next;
+      });
+    }
+  }, []);
 
   useEffect(() => {
     loadServers();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Update display stats when serverStats changes
+  // Update display stats when serverStats changes - preserve old data during loading
   useEffect(() => {
-    const newDisplayStats = new Map();
     serverStats.forEach((stats, serverUrl) => {
-      if (stats) {
-        newDisplayStats.set(serverUrl, {
+      if (stats && stats !== null) {
+        const newDisplayData = {
           runningContainers: stats.containers?.running || 0,
           exitedContainers:
             (stats.containers?.total || 0) - (stats.containers?.running || 0),
@@ -109,102 +114,174 @@ function ServerList({ onServerSelect, selectedServer }) {
           storageUsed: stats.system?.storage?.used || 0,
           storageTotal: stats.system?.storage?.total || 0,
           storagePercentage: stats.system?.storage?.percentage || 0,
+        };
+
+        // Only update if we have new valid data - preserve old data during loading
+        setDisplayStats((prev) => {
+          const updated = new Map(prev);
+          updated.set(serverUrl, newDisplayData);
+          return updated;
         });
       }
     });
-    setDisplayStats(newDisplayStats);
   }, [serverStats]);
 
   // Auto-refresh server stats every 5 seconds
   useEffect(() => {
     const refreshStats = () => {
       servers.forEach((server) => {
+        testServerConnection(server.url, false);
         const status = serverStatus.get(server.url);
         // Only refresh stats for servers that are online
         if (status && status.success) {
           fetchServerStats(server.url);
         }
+        console.log(`Server: ${server.name}, Status:`, status);
       });
     };
 
-    servers.forEach((server) => {
-      const status = serverStatus.get(server.url);
-      console.log(`Server: ${server.name}, Status:`, status);
-    });
 
     // Set up interval to refresh stats every 5 seconds
     const interval = setInterval(refreshStats, 5000);
 
     // Cleanup interval on component unmount
     return () => clearInterval(interval);
-  }, [servers, serverStatus, fetchServerStats]); // Re-setup interval when servers, status, or fetchServerStats changes
+  }, [servers, serverStatus, fetchServerStats]);
 
-  const loadServers = () => {
-    const savedServers = localStorage.getItem("servers");
-    let parsedServers = [];
+  // Auto-test server connections every 5 seconds
+  // useEffect(() => {
 
-    if (savedServers) {
-      parsedServers = JSON.parse(savedServers);
+  //   // Set up interval to test connections every 5 seconds
+  //   const testInterval = setInterval(() => {
+  //     console.log("🔄 Auto-testing server connections every 5 seconds...");
+  //     servers.forEach((server) => {
+  // testServerConnection(server.url, true);
+  //     });
+  //   }, 5000); // 5 seconds
+
+  //   // Cleanup interval on component unmount
+  //   return () => clearInterval(testInterval);
+  // }, [servers]);
+
+  // ทดสอบการเชื่อมต่อทุกครั้งเมื่อ component mount
+  // ทดสอบทุกเซิร์ฟเวอร์ทันทีที่ servers มีค่า (และมีอย่างน้อย 1 ตัว)
+  useEffect(() => {
+    if (!servers || servers.length === 0) return;
+
+    (async () => {
+      // รันพร้อมกันทุกตัว จะเห็นผลครบ
+      await Promise.all(servers.map((s) => testServerConnection(s.url, true)));
+    })();
+  }, [servers]); // 🔥 สำคัญ: ผูกกับ servers
+
+  // Load servers from backend API instead of localStorage
+  const loadServers = async () => {
+    try {
+      // Fetch servers from backend API
+      const response = await fetch("/backapi/servers/");
+      const result = await response.json();
+
+      if (result.success && result.data) {
+        const serversFromAPI = result.data.map((server) => ({
+          id: server._id || server.id,
+          name: server.server_name,
+          url: server.monitor_url,
+          addedAt: server.addedAt || new Date().toISOString(),
+        }));
+
+        console.log("Loaded servers from API:", serversFromAPI);
+        setServers(serversFromAPI);
+
+        // Add servers to API service
+        serversFromAPI.forEach((server) => {
+          multiServerAPI.addServer(server.url, server.name);
+        });
+
+        // Test all servers and fetch stats
+        serversFromAPI.forEach((server) => {
+          testServerConnection(server.url, false);
+          fetchServerStats(server.url);
+        });
+      } else {
+        console.warn("No servers found or API error:", result);
+        setServers([]);
+      }
+    } catch (error) {
+      console.error("Error loading servers from API:", error);
+
+      // Fallback to localStorage if API fails
+      console.log("Falling back to localStorage...");
+      const savedServers = localStorage.getItem("servers");
+      let parsedServers = [];
+
+      if (savedServers) {
+        parsedServers = JSON.parse(savedServers);
+      }
+
+      // In development, automatically add localhost server if no servers exist
+      if (parsedServers.length === 0 && import.meta.env.DEV) {
+        parsedServers = [
+          {
+            id: "localhost-dev",
+            name: "Local Development Server",
+            url: `http://localhost:${import.meta.env.VITE_SERVER_PORT || 5555}`,
+            addedAt: new Date().toISOString(),
+            isDefault: true,
+          },
+        ];
+      }
+
+      setServers(parsedServers);
+
+      // Add servers to API service
+      parsedServers.forEach((server) => {
+        multiServerAPI.addServer(server.url, server.name);
+      });
+
+      // Test all servers and fetch stats
+      parsedServers.forEach((server) => {
+        testServerConnection(server.url, false);
+        fetchServerStats(server.url);
+      });
     }
-
-    // In development, automatically add localhost server if no servers exist
-    if (parsedServers.length === 0 && import.meta.env.DEV) {
-      parsedServers = [
-        {
-          id: "localhost-dev",
-          name: "Local Development Server",
-          url: `http://localhost:${import.meta.env.VITE_SERVER_PORT || 5555}`,
-          addedAt: new Date().toISOString(),
-          isDefault: true,
-        },
-      ];
-      saveServers(parsedServers);
-    }
-
-    setServers(parsedServers);
-
-    // Add servers to API service
-    parsedServers.forEach((server) => {
-      multiServerAPI.addServer(server.url, server.name);
-    });
-
-    // Test all servers and fetch stats
-    parsedServers.forEach((server) => {
-      testServerConnection(server.url, false);
-      fetchServerStats(server.url);
-    });
   };
 
-  const saveServers = (updatedServers) => {
-    localStorage.setItem("servers", JSON.stringify(updatedServers));
-  };
+  // Save servers to backend API instead of localStorage
 
   const testServerConnection = async (serverUrl, showLoading = true) => {
     if (showLoading) {
-      setTestingServers((prev) => new Set(prev).add(serverUrl));
+      setTestingServers((prev) => {
+        const copy = new Set(prev);
+        copy.add(serverUrl);
+        return copy;
+      });
     }
 
     try {
       const result = await multiServerAPI.testServer(serverUrl);
-      const newStatus = new Map(serverStatus);
-      newStatus.set(serverUrl, result);
-      setServerStatus(newStatus);
 
-      // If connection is successful, fetch stats
+      setServerStatus((prev) => {
+        const newStatus = new Map(prev);
+        newStatus.set(serverUrl, result);
+        return newStatus;
+      });
+
       if (result.success) {
         fetchServerStats(serverUrl);
       }
     } catch (error) {
-      const newStatus = new Map(serverStatus);
-      newStatus.set(serverUrl, { success: false, error: error.message });
-      setServerStatus(newStatus);
+      setServerStatus((prev) => {
+        const newStatus = new Map(prev);
+        newStatus.set(serverUrl, { success: false, error: error.message });
+        return newStatus;
+      });
     }
 
     if (showLoading) {
       setTestingServers((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(serverUrl);
-        return newSet;
+        const copy = new Set(prev);
+        copy.delete(serverUrl);
+        return copy;
       });
     }
   };
@@ -237,31 +314,38 @@ function ServerList({ onServerSelect, selectedServer }) {
       return;
     }
 
-    const newServer = {
-      id: Date.now().toString(),
-      name: newServerName.trim(),
-      url: newServerUrl.trim(),
-      addedAt: new Date().toISOString(),
-    };
+    try {
+      // Save to backend API
+      const response = await fetch("/backapi/servers/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          server_name: newServerName.trim(),
+          monitor_url: newServerUrl.trim(),
+        }),
+      });
 
-    const updatedServers = [...servers, newServer];
-    setServers(updatedServers);
-    saveServers(updatedServers);
+      const result = await response.json();
 
-    // Add to API service
-    multiServerAPI.addServer(newServer.url, newServer.name);
+      if (result.success) {
+        console.log("Server saved to backend:", result);
 
-    // Update status and fetch stats
-    const newStatus = new Map(serverStatus);
-    newStatus.set(newServer.url, testResult);
-    setServerStatus(newStatus);
+        // Reload servers from backend
+        await loadServers();
 
-    fetchServerStats(newServer.url);
-
-    // Reset form
-    setNewServerName("");
-    setNewServerUrl("");
-    setShowAddForm(false);
+        // Reset form
+        setNewServerName("");
+        setNewServerUrl("");
+        setShowAddForm(false);
+      } else {
+        alert(`Error saving server: ${result.message}`);
+      }
+    } catch (error) {
+      console.error("Error saving server to backend:", error);
+      alert("Error saving server. Please try again.");
+    }
   };
 
   const editServer = async () => {
@@ -294,44 +378,65 @@ function ServerList({ onServerSelect, selectedServer }) {
       }
     }
 
-    // Update server in the list
-    const updatedServers = servers.map((server) =>
-      server.id === editingServer.id
-        ? { ...server, name: editServerName.trim(), url: editServerUrl.trim() }
-        : server
-    );
+    try {
+      // Update server in backend API
+      const response = await fetch("/backapi/servers/", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          update_data: {
+            id: editingServer.id,
+            server_name: editServerName.trim(),
+            monitor_url: editServerUrl.trim(),
+          },
+        }),
+      });
 
-    setServers(updatedServers);
-    saveServers(updatedServers);
+      const result = await response.json();
 
-    // Update API service if URL changed
-    if (editServerUrl !== editingServer.url) {
-      multiServerAPI.removeServer(editingServer.url);
-      multiServerAPI.addServer(editServerUrl, editServerName.trim());
+      if (result.success) {
+        console.log("Server updated in backend:", result);
 
-      // Remove old status and stats
-      const newStatus = new Map(serverStatus);
-      newStatus.delete(editingServer.url);
-      setServerStatus(newStatus);
+        // Update API service if URL changed
+        if (editServerUrl !== editingServer.url) {
+          multiServerAPI.removeServer(editingServer.url);
+          multiServerAPI.addServer(editServerUrl, editServerName.trim());
 
-      const newStats = new Map(serverStats);
-      newStats.delete(editingServer.url);
-      setServerStats(newStats);
+          // Remove old status and stats
+          const newStatus = new Map(serverStatus);
+          newStatus.delete(editingServer.url);
+          setServerStatus(newStatus);
 
-      // Test new connection and fetch stats
-      testServerConnection(editServerUrl, false);
-      fetchServerStats(editServerUrl);
-    } else {
-      // Just update the name in API service
-      multiServerAPI.removeServer(editingServer.url);
-      multiServerAPI.addServer(editServerUrl, editServerName.trim());
+          const newStats = new Map(serverStats);
+          newStats.delete(editingServer.url);
+          setServerStats(newStats);
+
+          // Test new connection and fetch stats
+          testServerConnection(editServerUrl, false);
+          fetchServerStats(editServerUrl);
+        } else {
+          // Just update the name in API service
+          multiServerAPI.removeServer(editingServer.url);
+          multiServerAPI.addServer(editServerUrl, editServerName.trim());
+        }
+
+        // Reload servers from backend
+        await loadServers();
+
+        // Reset edit form
+        setEditServerName("");
+        setEditServerUrl("");
+        setEditingServer(null);
+        setShowEditForm(false);
+      } else {
+        alert(`Error updating server: ${result.message}`);
+      }
+    } catch (error) {
+      console.error("Error updating server in backend:", error);
+      alert("Error updating server. Please try again.");
     }
-
-    // Reset edit form
-    setEditServerName("");
-    setEditServerUrl("");
-    setEditingServer(null);
-    setShowEditForm(false);
   };
 
   const handleEditServer = (server) => {
@@ -341,30 +446,65 @@ function ServerList({ onServerSelect, selectedServer }) {
     setShowEditForm(true);
   };
 
-  const removeServer = (serverId) => {
+  const removeServer = async (serverId) => {
     const serverToRemove = servers.find((s) => s.id === serverId);
     if (serverToRemove) {
-      const updatedServers = servers.filter((s) => s.id !== serverId);
-      setServers(updatedServers);
-      saveServers(updatedServers);
+      try {
+        // Delete from backend API
+        const response = await fetch(`/backapi/servers/${serverId}`, {
+          method: "DELETE",
+        });
 
-      // Remove from API service
-      multiServerAPI.removeServer(serverToRemove.url);
+        const result = await response.json();
 
-      // Remove from status and stats
-      const newStatus = new Map(serverStatus);
-      newStatus.delete(serverToRemove.url);
-      setServerStatus(newStatus);
+        if (result.success) {
+          console.log("Server deleted from backend:", result);
 
-      const newStats = new Map(serverStats);
-      newStats.delete(serverToRemove.url);
-      setServerStats(newStats);
+          // Remove from API service
+          multiServerAPI.removeServer(serverToRemove.url);
 
-      // If this was the selected server, clear selection
-      if (selectedServer && selectedServer.id === serverId) {
-        onServerSelect(null);
+          // Remove from status and stats
+          const newStatus = new Map(serverStatus);
+          newStatus.delete(serverToRemove.url);
+          setServerStatus(newStatus);
+
+          const newStats = new Map(serverStats);
+          newStats.delete(serverToRemove.url);
+          setServerStats(newStats);
+
+          // If this was the selected server, clear selection
+          if (selectedServer && selectedServer.id === serverId) {
+            onServerSelect(null);
+          }
+
+          // Reload servers from backend
+          await loadServers();
+        } else {
+          alert(`Error deleting server: ${result.message}`);
+        }
+      } catch (error) {
+        console.error("Error deleting server from backend:", error);
+        alert("Error deleting server. Please try again.");
       }
     }
+  };
+
+  const handleDeleteClick = (server) => {
+    setServerToDelete(server);
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = () => {
+    if (serverToDelete) {
+      removeServer(serverToDelete.id);
+      setShowDeleteConfirm(false);
+      setServerToDelete(null);
+    }
+  };
+
+  const cancelDelete = () => {
+    setShowDeleteConfirm(false);
+    setServerToDelete(null);
   };
 
   const handleServerSelect = (server) => {
@@ -479,42 +619,7 @@ function ServerList({ onServerSelect, selectedServer }) {
 
   return (
     <>
-      {/* Refreshing Banner */}
-      {loadingStats.size > 0 && (
-        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-blue-600 text-white px-6 py-3 rounded-lg shadow-lg flex items-center space-x-3 animate-in slide-in-from-top-2 duration-500">
-          <Loader className="h-5 w-5 animate-spin" />
-          <span className="font-medium">Refreshing server stats...</span>
-        </div>
-      )}
-
       <div className=" space-y-4">
-        {/* Page Header */}
-        {/* <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center">
-            <Server className="h-6 w-6 text-blue-600 dark:text-blue-400 mr-3" />
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mr-3">
-              Servers
-            </h2>
-            <a
-              className="text-sm text-gray-600 dark:text-gray-300 underline"
-              href="https://docs.google.com/spreadsheets/d/1Dn6hYVZOGGXr2pO5hBwZGoSXlCiFeGhS7ktNhTTAWm8/edit?gid=368575825#gid=368575825"
-              target="_blank"
-            >
-              Server list
-            </a>
-          </div>
-          <button
-            onClick={refreshAllServers}
-            disabled={refreshingAll || servers.length === 0}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 flex items-center"
-          >
-            <RefreshCw
-              className={`h-4 w-4 mr-2 ${refreshingAll ? "animate-spin" : ""}`}
-            />
-            {refreshingAll ? "Refreshing..." : "Refresh All"}
-          </button>
-        </div> */}
-
         {/* Server Summary Cards */}
         <ServerSummaryCards
           totalServers={totalServers}
@@ -530,8 +635,6 @@ function ServerList({ onServerSelect, selectedServer }) {
           onStatusFilterChange={setStatusFilter}
           onAddServerClick={() => setShowAddForm(!showAddForm)}
         />
-
-        
 
         {servers.length === 0 ? (
           <div className="text-center py-12">
@@ -606,7 +709,7 @@ function ServerList({ onServerSelect, selectedServer }) {
                           <PenSquare className="h-4 w-4" />
                         </button>
 
-                        <button
+                        {/* <button
                           onClick={(e) => {
                             e.stopPropagation();
                             testServerConnection(server.url, true);
@@ -615,11 +718,12 @@ function ServerList({ onServerSelect, selectedServer }) {
                           className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm px-2 py-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20"
                         >
                           Test
-                        </button>
+                        </button> */}
+
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            removeServer(server.id);
+                            handleDeleteClick(server);
                           }}
                           className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20"
                         >
@@ -645,129 +749,164 @@ function ServerList({ onServerSelect, selectedServer }) {
         )}
       </div>
       {/* Add Server Modal */}
-        {showAddForm && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                Add New Server
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
-                Register a new server to monitor its status and performance.
-              </p>
+      {showAddForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+              Add New Server
+            </h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+              Register a new server to monitor its status and performance.
+            </p>
 
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    value={newServerName}
-                    onChange={(e) => setNewServerName(e.target.value)}
-                    placeholder="Web server 01"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    URL
-                  </label>
-                  <input
-                    type="url"
-                    value={newServerUrl}
-                    onChange={(e) => setNewServerUrl(e.target.value)}
-                    placeholder="https://example.com"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
+            <div className="space-y-2">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={newServerName}
+                  onChange={(e) => setNewServerName(e.target.value)}
+                  placeholder="Web server 01"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                />
               </div>
-
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={addServer}
-                  disabled={testingServers.has(newServerUrl)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
-                >
-                  {testingServers.has(newServerUrl) && (
-                    <Loader className="h-4 w-4 mr-2 animate-spin" />
-                  )}
-                  Add server
-                </button>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  URL
+                </label>
+                <input
+                  type="url"
+                  value={newServerUrl}
+                  onChange={(e) => setNewServerUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                />
               </div>
             </div>
-          </div>
-        )}
 
-        {/* Edit Server Modal */}
-        {showEditForm && editingServer && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                Edit Server
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
-                Update the server details to monitor its status and performance.
-              </p>
-
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    value={editServerName}
-                    onChange={(e) => setEditServerName(e.target.value)}
-                    placeholder="Web server 01"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    URL
-                  </label>
-                  <input
-                    type="url"
-                    value={editServerUrl}
-                    onChange={(e) => setEditServerUrl(e.target.value)}
-                    placeholder="https://example.com"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowEditForm(false);
-                    setEditingServer(null);
-                    setEditServerName("");
-                    setEditServerUrl("");
-                  }}
-                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={editServer}
-                  disabled={testingServers.has(editServerUrl)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
-                >
-                  {testingServers.has(editServerUrl) && (
-                    <Loader className="h-4 w-4 mr-2 animate-spin" />
-                  )}
-                  Confirm
-                </button>
-              </div>
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => setShowAddForm(false)}
+                className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={addServer}
+                disabled={testingServers.has(newServerUrl)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
+              >
+                {testingServers.has(newServerUrl) && (
+                  <Loader className="h-4 w-4 mr-2 animate-spin" />
+                )}
+                Add server
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
+
+      {/* Edit Server Modal */}
+      {showEditForm && editingServer && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+              Edit Server
+            </h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+              Update the server details to monitor its status and performance.
+            </p>
+
+            <div className="space-y-2">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={editServerName}
+                  onChange={(e) => setEditServerName(e.target.value)}
+                  placeholder="Web server 01"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  URL
+                </label>
+                <input
+                  type="url"
+                  value={editServerUrl}
+                  onChange={(e) => setEditServerUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowEditForm(false);
+                  setEditingServer(null);
+                  setEditServerName("");
+                  setEditServerUrl("");
+                }}
+                className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={editServer}
+                disabled={testingServers.has(editServerUrl)}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
+              >
+                {testingServers.has(editServerUrl) && (
+                  <Loader className="h-4 w-4 mr-2 animate-spin" />
+                )}
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && serverToDelete && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-sm shadow-xl">
+            <div className="flex items-center justify-center w-12 h-12 mx-auto mb-4 bg-red-100 dark:bg-red-900/30 rounded-full">
+              <Trash2 className="w-6 h-6 text-red-600 dark:text-red-400" />
+            </div>
+
+            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 text-center">
+              Delete Server?
+            </h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 text-center">
+              {`Are you sure you want to delete `}
+              <strong>{serverToDelete.name}</strong>
+              {` this server from the system?`}
+            </p>
+
+            <div className="flex justify-center space-x-3">
+              <button
+                onClick={cancelDelete}
+                className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg bg-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+              >
+                Keep Server
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
