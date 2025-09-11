@@ -2,13 +2,13 @@ const dockerService = require('./dockerService');
 
 class LogMonitorService {
   constructor() {
-    this.activeStreams = new Map(); // containerId -> stream info
-    this.logHistory = new Map(); // containerId -> log entries
-    this.healthStats = new Map(); // containerId -> health statistics
-    this.socketConnections = new Map(); // containerId -> socket connections
-    this.requestGroups = new Map(); // containerId -> active request groups
-    this.requestCounter = new Map(); // containerId -> request counter
-    this.streamLocks = new Map(); // containerId -> lock status
+    this.activeStreams = new Map(); // containerId -> stream info เก็บ log streams ที่กำลังทำงานอยู่
+    this.logHistory = new Map(); // containerId -> log entries เก็บประวัติ log entries ล่าสุด (จำกัด 100 entries)
+    this.healthStats = new Map(); // containerId -> health statistics เก็บสถิติสุขภาพของแต่ละ container (healthy/warning/error)
+    this.socketConnections = new Map(); // containerId -> socket connections เก็บ WebSocket connections สำหรับส่งข้อมูล real-time
+    this.requestGroups = new Map(); // containerId -> active request groups  จัดกลุ่ม logs ที่เกี่ยวข้องกับ HTTP request เดียวกัน
+    this.requestCounter = new Map(); // containerId -> request counter   นับจำนวน request ใน container
+    this.streamLocks = new Map(); // containerId -> lock status ป้องกันการสร้าง stream ซ้ำ (lock mechanism) - (containerId, Date)
   }
 
   async startLogMonitoring(containerId, socketIO) {
@@ -16,7 +16,7 @@ class LogMonitorService {
       console.log(`=== STARTING LOG MONITORING FOR CONTAINER: ${containerId} ===`);
       
       // Check if this container is already being processed (lock mechanism)
-      if (this.streamLocks.has(containerId)) {
+      if (this.streamLocks.has(containerId)) { // ตรวจสอบว่ามี lock ของ container นี้อยู่หรือไม่
         const lockTime = this.streamLocks.get(containerId);
         const lockAge = Date.now() - lockTime;
         
@@ -126,15 +126,15 @@ class LogMonitorService {
   }
 
   processLogLine(containerId, logLine, socketIO) {
-    // Analyze the log line for API health indicators
-    const analysis = dockerService.analyzeLogForApiHealth(logLine);
-    
+    // Analyze the log line for API health indicators 
+    const analysis = dockerService.analyzeLogForApiHealth(logLine); // ถ้าเจอ status < 400 ให้ถือว่า healthy
+
     console.log(`📅 TIMESTAMP: ${analysis.dockerTimestamp || 'N/A'} | LOG: ${analysis.logLine.substring(0, 50)}...`);
     
     // Get log history
     const history = this.logHistory.get(containerId) || [];
     
-    // Simple duplicate detection - only skip if exact same raw log appears consecutively
+    // ถ้าข้อความ log ล่าสุด (rawLog) เหมือนกับอันก่อนหน้า เป๊ะ และอยู่ติดกัน → ไม่ต้องเก็บซ้ำ
     const isConsecutiveDuplicate = history.length > 0 && 
       history[history.length - 1].rawLog === analysis.rawLog;
     
@@ -146,7 +146,7 @@ class LogMonitorService {
     // Add log entry
     history.push(analysis);
     if (history.length > 100) {
-      history.shift();
+      history.shift(); // ลบตัวเก่าสุดออก ลบหัว
     }
     this.logHistory.set(containerId, history);
 
@@ -179,9 +179,18 @@ class LogMonitorService {
       analysis: analysis,
       stats: stats
     });
+  //   {
+  //   healthStatus: "healthy",
+  //   apiInfo: { method: "GET", path: "/api/users", statusCode: 200 },
+  //   timestamp: "2025-08-11T02:00:00.000Z",
+  //   dockerTimestamp: "2025-08-11T02:00:00.000Z",
+  //   logLine: "GET /api/users 200 OK",
+  //   rawLog: "2025-08-11T02:00:00.000Z GET /api/users 200 OK"
+  // }
   }
 
-  groupLogWithRequest(containerId, analysis) {
+  // use  for?
+  groupLogWithRequest(containerId, analysis) { 
     if (!this.requestGroups.has(containerId)) {
       this.requestGroups.set(containerId, new Map());
       this.requestCounter.set(containerId, 0);
@@ -264,6 +273,7 @@ class LogMonitorService {
     return groupedRequest;
   }
 
+  // use  for?
   generateRequestKey(analysis) {
     // Generate a key to group related log entries
     const timestamp = new Date(analysis.timestamp);

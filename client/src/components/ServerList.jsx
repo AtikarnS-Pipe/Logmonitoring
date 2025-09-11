@@ -531,130 +531,7 @@ function ServerList({ onServerSelect, selectedServer }) {
           onAddServerClick={() => setShowAddForm(!showAddForm)}
         />
 
-        {/* Add Server Modal */}
-        {showAddForm && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                Add New Server
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-                Register a new server to monitor its status and performance.
-              </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    value={newServerName}
-                    onChange={(e) => setNewServerName(e.target.value)}
-                    placeholder="Web server 01"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    URL
-                  </label>
-                  <input
-                    type="url"
-                    value={newServerUrl}
-                    onChange={(e) => setNewServerUrl(e.target.value)}
-                    placeholder="https://example.com"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={addServer}
-                  disabled={testingServers.has(newServerUrl)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
-                >
-                  {testingServers.has(newServerUrl) && (
-                    <Loader className="h-4 w-4 mr-2 animate-spin" />
-                  )}
-                  Add server
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Edit Server Modal */}
-        {showEditForm && editingServer && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                Edit Server
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-                Update the server details to monitor its status and performance.
-              </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    value={editServerName}
-                    onChange={(e) => setEditServerName(e.target.value)}
-                    placeholder="Web server 01"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    URL
-                  </label>
-                  <input
-                    type="url"
-                    value={editServerUrl}
-                    onChange={(e) => setEditServerUrl(e.target.value)}
-                    placeholder="https://example.com"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowEditForm(false);
-                    setEditingServer(null);
-                    setEditServerName("");
-                    setEditServerUrl("");
-                  }}
-                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={editServer}
-                  disabled={testingServers.has(editServerUrl)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
-                >
-                  {testingServers.has(editServerUrl) && (
-                    <Loader className="h-4 w-4 mr-2 animate-spin" />
-                  )}
-                  Confirm
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        
 
         {servers.length === 0 ? (
           <div className="text-center py-12">
@@ -767,6 +644,130 @@ function ServerList({ onServerSelect, selectedServer }) {
           </div>
         )}
       </div>
+      {/* Add Server Modal */}
+        {showAddForm && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                Add New Server
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+                Register a new server to monitor its status and performance.
+              </p>
+
+              <div className="space-y-2">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newServerName}
+                    onChange={(e) => setNewServerName(e.target.value)}
+                    placeholder="Web server 01"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    URL
+                  </label>
+                  <input
+                    type="url"
+                    value={newServerUrl}
+                    onChange={(e) => setNewServerUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => setShowAddForm(false)}
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={addServer}
+                  disabled={testingServers.has(newServerUrl)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
+                >
+                  {testingServers.has(newServerUrl) && (
+                    <Loader className="h-4 w-4 mr-2 animate-spin" />
+                  )}
+                  Add server
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Server Modal */}
+        {showEditForm && editingServer && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                Edit Server
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+                Update the server details to monitor its status and performance.
+              </p>
+
+              <div className="space-y-2">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editServerName}
+                    onChange={(e) => setEditServerName(e.target.value)}
+                    placeholder="Web server 01"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    URL
+                  </label>
+                  <input
+                    type="url"
+                    value={editServerUrl}
+                    onChange={(e) => setEditServerUrl(e.target.value)}
+                    placeholder="https://example.com"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white bg-gray-50 dark:bg-gray-700"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowEditForm(false);
+                    setEditingServer(null);
+                    setEditServerName("");
+                    setEditServerUrl("");
+                  }}
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={editServer}
+                  disabled={testingServers.has(editServerUrl)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
+                >
+                  {testingServers.has(editServerUrl) && (
+                    <Loader className="h-4 w-4 mr-2 animate-spin" />
+                  )}
+                  Confirm
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
     </>
   );
 }

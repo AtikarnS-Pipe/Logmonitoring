@@ -143,7 +143,7 @@ router.get('/containers/:id/monitor/logs', async (req, res) => {
     const { id } = req.params;
     const { limit = 100 } = req.query;
     const logs = logMonitorService.getLogHistory(id, parseInt(limit));
-    
+
     res.json({
       success: true,
       data: logs
