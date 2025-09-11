@@ -1,5 +1,7 @@
 const os = require('os');
 const http = require('http');
+require('dotenv').config({ path: '../config/.env' });
+const { sendDiscordAlert } = require('./discordService')
 let systeminformation = null;
 
 // Try to load the optional `systeminformation` library. If it is not installed the
@@ -14,7 +16,7 @@ try {
   console.warn('⚠️  systeminformation module not installed – falling back to Node.js os module.');
 }
 
-// Check if we're running inside Docker
+// Check if we're running inside Docker //ถ้าเจออย่างใดอย่างหนึ่ง → สรุปว่าเราอยู่ใน container
 const isRunningInDocker = () => {
   try {
     const fs = require('fs');
@@ -27,7 +29,7 @@ const isRunningInDocker = () => {
 
 class SystemService {
   constructor() {
-    this.inDocker = isRunningInDocker();
+    this.inDocker = isRunningInDocker(); // ตัดสินใจการเก็บค่าทาง stats
     if (this.inDocker) {
       console.log('🐳 Running inside Docker - will use external host-stats server for system metrics');
     } else {
@@ -132,7 +134,7 @@ class SystemService {
       Object.values(cpu.times).forEach((time) => {
         totalTime += time;
       });
-      idleTime += cpu.times.idle;
+      idleTime += cpu.times.idle; 
     });
 
     const usage = totalTime > 0 ? Math.round(((totalTime - idleTime) / totalTime) * 100) : 0;
@@ -249,16 +251,31 @@ class SystemService {
 
     return {
       timestamp: new Date().toISOString(),
-      uptime: os.uptime(),
-      platform: os.platform(),
-      architecture: os.arch(),
-      loadAverage: os.loadavg(),
+      uptime: os.uptime(), // sec
+      platform: os.platform(), // linux, win32, darwin
+      architecture: os.arch(), // 'x64'
+      loadAverage: os.loadavg(), // [1, 5, 15] เฉพาะ Unix; Windows จะเป็น [0,0,0]
       runningInDocker: this.inDocker,
       cpu,
       memory,
       storage
     };
   }
+
+  async checkDiskAndAlert() {
+    const stats = await this.getSystemStats();
+    const { cpu, memory, storage } = stats;
+    const serverName = process.env.DISCORD_SERVER_NAME || os.hostname();
+
+    if (cpu.usage >= 90 || memory.percentage >= 90 || storage.percentage >= 90) {
+      await sendDiscordAlert( serverName, stats);
+      console.log('🚨 Discord alert sent:');
+    } else {
+      console.log(`✅ ${serverName} is healthy`);
+    }
+  }
+
 }
+
 
 module.exports = new SystemService();

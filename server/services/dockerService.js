@@ -8,7 +8,7 @@ class DockerService {
 
   async getContainers() {
     try {
-      // Get all containers (including stopped ones) by passing all: true
+      // Get all containers (including stopped ones) by passing all: true 
       const containers = await this.docker.listContainers({ all: true });
       return containers.map(container => ({
         id: container.Id,
@@ -48,7 +48,14 @@ class DockerService {
     }
   }
 
-  async discoverApiRoutes(containerInfo) {
+  async discoverApiRoutes(containerInfo) { 
+//  containerInfo   {
+//   id: 'abc123',
+//   name: 'my-api-service',
+//   ports: {
+//     '5000/tcp': [{ HostIp: '0.0.0.0', HostPort: '5000' }]
+//   }
+// }
     const routes = [];
     
     // Extract potential API ports
@@ -122,12 +129,21 @@ class DockerService {
       routes,
       discoveredAt: new Date().toISOString()
     };
+  //   {
+  // containerInfo: {...},
+  // routes: [
+  //   { url: 'http://localhost:5000/health', status: 200, discovered: true },
+  //   { url: 'http://localhost:5000/docs', status: 404, discovered: true },
+  //   { url: 'http://localhost:5000/openapi.json', status: 'unreachable', discovered: false }
+  // ],
+  // discoveredAt: '2025-08-06T10:00:00Z'
+// }
   }
 
   async getContainerLogs(containerId, tail = 100) {
     try {
       const container = this.docker.getContainer(containerId);
-      const logs = await container.logs({
+      const logs = await container.logs({ // pull logs from the container
         stdout: true,
         stderr: true,
         tail: tail,
@@ -217,38 +233,48 @@ class DockerService {
     // Patterns for different types of health indicators
     const healthPatterns = {
       healthy: [
-        /200\s+OK/i,
+        /\b200\s+OK\b/i,
         /\b200\b/i,
+        /\b201\b/i,
+        /\b204\b/i,
         /started/i,
         /listening on/i,
         /server running/i,
         /ready to accept connections/i,
         /health check passed/i,
-        /success/i
+        /success/i,
+        /connected/i,
+        /✅/,
+        /🚀/
       ],
       warning: [
-        /4\d{2}/i, // 4xx HTTP codes
+        /\b4\d{2}\b/i, // 4xx HTTP codes แต่ไม่รวม 200
         /slow/i,
         /timeout/i,
         /retry/i,
-        /warning/i,
+        /\bwarning\b/i,
         /deprecated/i,
-        /warn/i
+        /\bwarn\b/i,
+        /⚠️/
       ],
       error: [
-        /5\d{2}/i, // 5xx HTTP codes
-        /error/i,
-        /exception/i,
-        /fatal/i,
-        /crash/i,
-        /fail/i,
-        /connection refused/i
+        /\b5\d{2}\b/i, // 5xx HTTP codes เท่านั้น
+        /\berror\b.*\b(exception|fatal|crash|failed)\b/i, // error ที่มีคำร่วม
+        /\bfatal\b/i,
+        /\bcrash\b/i,
+        /\bfailed\b.*\berror\b/i, // failed ที่มี error ด้วย
+        /connection refused/i,
+        /uncaught exception/i,
+        /stack trace/i,
+        /cannot connect/i,
+        /\berror\b.*\bconnection\b/i,
+        /❌/  
       ]
     };
 
     // Check for API request patterns
     const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s]+)/i;
-    const httpStatusPattern = /\b(\d{3})\b/;
+    const httpStatusPattern = /\b(\d{3})\b/; // number status
     
     let healthStatus = 'info'; // Default to 'info' instead of 'unknown' so all logs show
     let apiInfo = null;
@@ -266,7 +292,7 @@ class DockerService {
     }
 
     // Determine health status
-    for (const [status, patterns] of Object.entries(healthPatterns)) {
+    for (const [status, patterns] of Object.entries(healthPatterns)) { // Object.entries() => array [seen:1] => [seen, 1] pull key for status and value for patterns
       if (patterns.some(pattern => pattern.test(logContent))) {
         healthStatus = status;
         break;
@@ -281,6 +307,18 @@ class DockerService {
       logLine: logContent,
       rawLog: logLine
     };
+  //   {
+  // healthStatus: "healthy",
+  // apiInfo: {
+  //   method: "GET",
+  //   path: "/health",
+  //   statusCode: 200
+  // },
+  // timestamp: "2025-08-06T10:05:00.000Z",
+  // dockerTimestamp: "2025-08-06T10:01:30.123456789Z",
+  // logLine: "GET /health 200 OK",
+  // rawLog: "2025-08-06T10:01:30.123456789Z GET /health 200 OK"
+// }
   }
 
 
@@ -291,12 +329,12 @@ class DockerService {
 
 
 
-  async getSystemStats() {
+  async getSystemStats() { // ดูว่า container, image รันอยู่กี่ตัว เวอร์ชันอะไร
     try {
       // Get container counts
       const containers = await this.getContainers();
       const runningCount = containers.filter(c => c.state === 'running').length;
-      const stoppedCount = containers.length - runningCount;
+      const stoppedCount = containers.length - runningCount; // ไม่ได้รันกี่ตัว
 
       // Get Docker system info (this is a real Docker API endpoint)
       const systemInfo = await this.docker.info();
@@ -304,7 +342,7 @@ class DockerService {
       // Get Docker system df (disk usage for Docker objects)
       const systemDf = await this.docker.df();
 
-      return {
+      return {                                            
         containers: {
           running: runningCount,
           stopped: stoppedCount,
@@ -324,6 +362,28 @@ class DockerService {
           buildCache: systemDf.BuildCache.length
         }
       };
+
+//       {
+      //   "containers": {
+      //     "running": 3,
+      //     "stopped": 2,
+      //     "total": 5
+      //   },
+      //   "docker": {
+      //     "version": "24.0.7",
+      //     "architecture": "x86_64",
+      //     "operatingSystem": "Ubuntu 22.04",
+      //     "kernelVersion": "5.15.0-91-generic"
+      //   },
+      //   "storage": {
+      //     "layersSize": 1234567890,
+      //     "images": 4,
+      //     "containers": 5,
+      //     "volumes": 2,
+      //     "buildCache": 6
+      //   }
+      // }
+
     } catch (error) {
       console.error('Error fetching system stats:', error);
       throw error;
@@ -333,17 +393,17 @@ class DockerService {
   // Get container stats (real Docker API endpoint)
   async getContainerStats(containerId) {
     try {
-      const container = this.docker.getContainer(containerId);
+      const container = this.docker.getContainer(containerId); // Get the container instance
       const stats = await container.stats({ stream: false });
       
       // Calculate CPU percentage
-      const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - stats.precpu_stats.cpu_usage.total_usage;
-      const systemDelta = stats.cpu_stats.system_cpu_usage - stats.precpu_stats.system_cpu_usage;
-      const cpuPercentage = systemDelta > 0 ? (cpuDelta / systemDelta) * stats.cpu_stats.online_cpus * 100 : 0;
+      const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - stats.precpu_stats.cpu_usage.total_usage; // container CPU usage delta
+      const systemDelta = stats.cpu_stats.system_cpu_usage - stats.precpu_stats.system_cpu_usage; // system CPU usage delta
+      const cpuPercentage = systemDelta > 0 ? (cpuDelta / systemDelta) * stats.cpu_stats.online_cpus * 100 : 0; // CPU usage percentage
       
       // Calculate memory usage
-      const memoryUsage = stats.memory_stats.usage || 0;
-      const memoryLimit = stats.memory_stats.limit || 0;
+      const memoryUsage = stats.memory_stats.usage || 0; // ใช้ mem ไปเท่าไหร่
+      const memoryLimit = stats.memory_stats.limit || 0; // mem ทั้งหมดที่มี
       const memoryPercentage = memoryLimit > 0 ? (memoryUsage / memoryLimit) * 100 : 0;
       
       // Calculate network stats
@@ -405,7 +465,7 @@ class DockerService {
       return {
         containerId,
         timestamp: stats.timestamp,
-        cpu: {
+        cpu: {  
           usage: stats.cpu.usage,
           cores: stats.cpu.cores
         },
@@ -468,3 +528,9 @@ class DockerService {
 }
 
 module.exports = new DockerService(); 
+
+/**
+ * getContainers - Fetches all containers, including stopped ones, and returns their details.
+ * getContainerDetails - Retrieves detailed information about a SPECTIFIC container.
+ * discoverApiRoutes - Attempts to discover API routes by checking common endpoints on exposed ports.
+ */
