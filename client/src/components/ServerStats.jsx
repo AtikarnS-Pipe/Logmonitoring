@@ -11,7 +11,7 @@ function ServerStats({
   // Early states (offline / failed)
   if (!statusSuccess) {
     return (
-      <div className="text-xs text-gray-500 dark:text-gray-400 transition-opacity duration-300 ease-in-out">
+      <div className="text-xs text-red-500 dark:text-gray-400 transition-opacity duration-300 ease-in-out">
         Server offline
       </div>
     );
@@ -52,13 +52,13 @@ function ServerStats({
   );
 
   return (
-    <div className="flex gap-6">
+    <div className="flex gap-6 items-start w-full">
       {/* Containers Section */}
       <div className="flex-shrink-0">
         {/* <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
           Container
-        </h4> */}
-        <div className="grid grid-cols-2 gap-3">
+        </h4>
+        <div className="grid grid-cols-2 gap-3 w-full">
           {/* Running Containers */}
           <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-2">
@@ -94,46 +94,68 @@ function ServerStats({
       {/* System Resources - Inline with Container */}
       
       {hasSystemStats && (
-        
-        <div className="flex-1 bg-gray-50 dark:bg-gray-700/30 border border-gray-200 dark:border-gray-600 rounded-lg p-2">
-          <div className="grid grid-cols-3 gap-3">
-            {/* CPU */}
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1">
-                <Cpu className="h-3 w-3 text-gray-600 dark:text-gray-400" />
-                <span className="text-xs font-medium text-gray-600 dark:text-gray-400">CPU</span>
+        <div className="flex-1">
+          <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
+            System
+          </h4>
+          <div className="bg-gray-50 dark:bg-gray-700/30 border border-gray-200 dark:border-gray-600 rounded-lg p-4 mb-0 w-full">
+            <div className="grid grid-cols-3 gap-4 w-full">
+              {/* CPU */}
+              <div className="text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <Cpu className="h-3 w-3 text-gray-600 dark:text-gray-400" />
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                    CPU
+                  </span>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">
+                    {cpuCores} {cpuCores === 1 ? "core" : "cores"}
+                  </div>
+                  <div className="text-base font-bold text-gray-900 dark:text-gray-100">
+                    {cpuUsage}%
+                  </div>
+                </div>
+                <Progress value={cpuUsage} />
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <div className="text-[10px] text-gray-500 dark:text-gray-400">{cpuCores} {cpuCores === 1 ? "core" : "cores"}</div>
-                <div className="text-base font-bold text-gray-900 dark:text-gray-100">{cpuUsage}%</div>
-              </div>
-              <Progress value={cpuUsage} />
-            </div>
 
-            {/* RAM */}
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1">
-                <MemoryStick className="h-3 w-3 text-gray-600 dark:text-gray-400" />
-                <span className="text-xs font-medium text-gray-600 dark:text-gray-400">RAM</span>
+              {/* RAM */}
+              <div className="text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <MemoryStick className="h-3 w-3 text-gray-600 dark:text-gray-400" />
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                    RAM
+                  </span>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">
+                    {memoryUsed}/{memoryTotal}GB
+                  </div>
+                  <div className="text-base font-bold text-gray-900 dark:text-gray-100">
+                    {memoryPercentage}%
+                  </div>
+                </div>
+                <Progress value={memoryPercentage} />
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <div className="text-[10px] text-gray-500 dark:text-gray-400">{memoryUsed}/{memoryTotal}GB</div>
-                <div className="text-base font-bold text-gray-900 dark:text-gray-100">{memoryPercentage}%</div>
-              </div>
-              <Progress value={memoryPercentage} />
-            </div>
 
-            {/* Storage */}
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1">
-                <HardDrive className="h-3 w-3 text-gray-600 dark:text-gray-400" />
-                <span className="text-xs font-medium text-gray-600 dark:text-gray-400">Storage</span>
+              {/* Storage */}
+              <div className="text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <HardDrive className="h-3 w-3 text-gray-600 dark:text-gray-400" />
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                    Storage
+                  </span>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">
+                    {storageUsed}/{storageTotal}GB
+                  </div>
+                  <div className="text-base font-bold text-gray-900 dark:text-gray-100">
+                    {storagePercentage}%
+                  </div>
+                </div>
+                <Progress value={storagePercentage} />
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <div className="text-[10px] text-gray-500 dark:text-gray-400">{storageUsed}/{storageTotal}GB</div>
-                <div className="text-base font-bold text-gray-900 dark:text-gray-100">{storagePercentage}%</div>
-              </div>
-              <Progress value={storagePercentage} />
             </div>
           </div>
         </div>
@@ -141,7 +163,7 @@ function ServerStats({
 
       {/* Show message if system stats are not available */}
       {!hasSystemStats && (
-        <div className="text-center py-4">
+        <div className="text-center py-2">
           <div className="text-sm text-gray-500 dark:text-gray-400">
             System stats not available
           </div>

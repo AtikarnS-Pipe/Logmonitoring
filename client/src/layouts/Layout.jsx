@@ -124,7 +124,7 @@ function Layout() {
             }`}
             onClick={() => navigate("/")}
           >
-            <Activity className="h-8 w-8 text-white dark:text-blue-400 bg-blue-600 rounded-md p-1" />
+            <Activity className="h-8 w-8 text-white dark:text-white bg-blue-600 rounded-md p-1" />
             {!sidebarCollapsed && (
               <div className="ml-3">
                 <h1 className="text-lg font-bold text-gray-900 dark:text-white">
@@ -221,8 +221,7 @@ function Layout() {
 
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {getBreadcrumbs()[getBreadcrumbs().length - 1]?.name ||
-                      "Logs Monitoring"}
+                    Log monitoring
                   </h2>
                   <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300 mt-1">
                     {getBreadcrumbs().map((breadcrumb, index) => (
