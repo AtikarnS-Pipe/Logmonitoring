@@ -378,43 +378,6 @@ function ServerList({ onServerSelect, selectedServer }) {
     }
   };
 
-  const getStatusIcon = (serverUrl) => {
-    const status = serverStatus.get(serverUrl);
-    const isTesting = testingServers.has(serverUrl);
-
-    // Use a consistent container with smooth transitions
-    const baseClasses =
-      "h-4 w-4 transition-all duration-500 ease-in-out transform";
-
-    if (isTesting) {
-      return (
-        <Loader
-          className={`${baseClasses} text-blue-500 animate-spin scale-100 opacity-100`}
-        />
-      );
-    }
-
-    if (!status) {
-      return (
-        <div
-          className={`${baseClasses} rounded-full bg-gray-400 opacity-70 scale-90`}
-        />
-      );
-    }
-
-    return status.success ? (
-      <CheckCircle
-        className={`${baseClasses} text-green-500 scale-100 opacity-100`}
-        key={`${serverUrl}-online`}
-      />
-    ) : (
-      <XCircle
-        className={`${baseClasses} text-red-500 scale-100 opacity-100`}
-        key={`${serverUrl}-offline`}
-      />
-    );
-  };
-
   const refreshAllServers = async () => {
     if (servers.length === 0) return;
 
@@ -808,5 +771,7 @@ function ServerList({ onServerSelect, selectedServer }) {
     </>
   );
 }
+
+// href="https://docs.google.com/spreadsheets/d/1Dn6hYVZOGGXr2pO5hBwZGoSXlCiFeGhS7ktNhTTAWm8/edit?gid=368575825#gid=368575825"
 
 export default ServerList;

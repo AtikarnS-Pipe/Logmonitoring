@@ -338,7 +338,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
             {filter && (
               <button
                 onClick={() => setFilter('')}
-                className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                className="text-sm bg-red-500 p-2 rounded-lg text-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
                 title="Clear filter"
               >
                 Clear Filter ×
@@ -357,7 +357,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
         <div className="p-6">
           <div 
             ref={logContainerRef}
-            className="bg-gray-900 rounded-lg p-4 h-96 overflow-y-auto font-mono text-sm"
+            className="rounded-lg p-4 h-96 overflow-y-auto font-mono text-sm"
           >
             {getFilteredLogs().length === 0 ? (
               <div className="text-gray-400 text-center py-8">
@@ -369,7 +369,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
               </div>
             ) : (
               getFilteredLogs().map((log, index) => (
-                <div key={`${log.timestamp}-${index}`} className="mb-2 p-2 rounded bg-gray-800 border-l-4 border-blue-500">
+                <div key={`${log.timestamp}-${index}`} className="mb-2 p-2 border-2 border-solid rounded-lg shadow-lg bg-neutral-100 ">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center space-x-2 text-xs mb-1">
@@ -380,7 +380,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
                             new Date(log.timestamp).toLocaleTimeString()
                           }
                         </span>
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${
+                        <span className={`px-2 py-1 rounded-lg text-xs font-medium ${
                           log.healthStatus === 'healthy' ? 'bg-green-600 text-white' :
                           log.healthStatus === 'info' ? 'bg-blue-600 text-white' :
                           log.healthStatus === 'warning' ? 'bg-yellow-600 text-white' :
@@ -406,7 +406,7 @@ const LogMonitoringDashboard = ({ container, server, onBack, onAddToFavorites, o
                           <span className="text-green-400 text-xs">{log.apiInfo.path}</span>
                         )}
                       </div>
-                      <div className="text-gray-300 text-sm font-mono break-all">
+                      <div className="text-gray-800 text-sm font-mono break-all">
                         {log.logLine}
                       </div>
                     </div>

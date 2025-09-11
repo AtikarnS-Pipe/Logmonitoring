@@ -92,6 +92,7 @@ function ServerStats({
       </div>
 
       {/* System Resources - Inline with Container */}
+
       {hasSystemStats && (
         <div className="flex-1">
           <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
