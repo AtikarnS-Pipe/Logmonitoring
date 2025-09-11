@@ -55,7 +55,7 @@ function ServerStats({
     <div className="flex gap-6 items-start w-full">
       {/* Containers Section */}
       <div className="flex-shrink-0">
-        {/* <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
+        <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">
           Container
         </h4>
         <div className="grid grid-cols-2 gap-3 w-full">
@@ -92,7 +92,7 @@ function ServerStats({
       </div>
 
       {/* System Resources - Inline with Container */}
-      
+
       {hasSystemStats && (
         <div className="flex-1">
           <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 uppercase tracking-wide">

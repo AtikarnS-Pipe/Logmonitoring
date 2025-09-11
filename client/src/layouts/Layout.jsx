@@ -246,7 +246,7 @@ function Layout() {
               <div className="flex items-center space-x-4">
                 <button
                   onClick={toggleDarkMode}
-                  className="p-2 rounded-full bg-blue-600 text-gray-600 dark:bg-yellow-600 text-white hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
+                  className="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
                   title={
                     darkMode ? "Switch to light mode" : "Switch to dark mode"
                   }
@@ -257,9 +257,7 @@ function Layout() {
                     <Moon className="h-5 w-5" />
                   )}
                 </button>
-                <div className="w-[1px] h-[40px] bg-gray-300 dark:bg-gray-600">
-
-                </div>
+                <div className="w-[1px] h-[40px] bg-gray-300 dark:bg-gray-600"></div>
                 <div className="text-sm text-gray-500 dark:text-gray-400 text-right">
                   <div>
                     {currentTime.toLocaleTimeString("en-GB", {
