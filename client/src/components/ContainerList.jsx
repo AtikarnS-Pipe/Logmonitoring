@@ -19,7 +19,13 @@ import {
 import ServerStats from "./ServerStats.jsx";
 import multiServerAPI from "../services/api";
 
-const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Set(), onToggleFavorite }) => {
+const ContainerList = ({
+  onContainerSelect,
+  server,
+  onBack,
+  favoriteIds = new Set(),
+  onToggleFavorite,
+}) => {
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -52,7 +58,7 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
 
     try {
       const dockerAPI = multiServerAPI.createDockerAPI(server.url);
-      
+
       // Fetch Docker stats
       const dockerResponse = await dockerAPI.getSystemStats();
 
@@ -60,7 +66,7 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
       let systemStats = null;
       try {
         const systemAPI = multiServerAPI.getServerAPI(server.url);
-        const systemStatsResponse = await systemAPI.get('/api/system/stats');
+        const systemStatsResponse = await systemAPI.get("/api/system/stats");
         systemStats = systemStatsResponse.data.data;
       } catch (error) {
         console.warn(`System stats not available for ${server.url}:`, error);
@@ -71,11 +77,13 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
         containers: dockerResponse.data.data.containers,
         docker: dockerResponse.data.data.docker,
         storage: dockerResponse.data.data.storage,
-        system: systemStats ? {
-          cpu: systemStats.cpu,
-          memory: systemStats.memory,
-          storage: systemStats.storage
-        } : null
+        system: systemStats
+          ? {
+              cpu: systemStats.cpu,
+              memory: systemStats.memory,
+              storage: systemStats.storage,
+            }
+          : null,
       };
 
       setServerStats(combinedStats);
@@ -92,7 +100,9 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
     if (serverStats) {
       setDisplayStats({
         runningContainers: serverStats.containers?.running || 0,
-        exitedContainers: (serverStats.containers?.total || 0) - (serverStats.containers?.running || 0),
+        exitedContainers:
+          (serverStats.containers?.total || 0) -
+          (serverStats.containers?.running || 0),
         cpuUsage: serverStats.system?.cpu?.usage || 0,
         cpuCores: serverStats.system?.cpu?.cores || 0,
         memoryUsed: serverStats.system?.memory?.used || 0,
@@ -291,267 +301,283 @@ const ContainerList = ({ onContainerSelect, server, onBack, favoriteIds = new Se
           <span className="font-medium">Refreshing server stats...</span>
         </div>
       )}
-      
+
       <div className="flex flex-col h-full">
         {/* Fixed Header Section */}
         <div className="flex-shrink-0 space-y-4 pb-4">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="mr-4 p-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-          )}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-              {server
-                ? `Server Name: ${server.name}`
-                : "Select a server to view containers"}
-            </h2>
-            <p className="text-gray-600 dark:text-gray-300 mt-1">
-              {server ? `(${server.url})` : ""}
-            </p>
-          </div>
-        </div>
-
-        {/* Server Stats */}
-        {server && (
-          <ServerStats
-            loading={loadingStats}
-            statusSuccess={true}
-            hasStats={!!serverStats}
-            displayData={displayStats || {}}
-          />
-        )}
-
-        <button
-          onClick={() => {
-            fetchContainers();
-            fetchServerStats();
-          }}
-          disabled={!server}
-          className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
-        >
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
-        </button>
-      </div>
-
-      {/* Search and Filter */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search containers..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          />
-        </div>
-
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        >
-          <option value="all">All Containers</option>
-          <option value="running">Running Only</option>
-          <option value="stopped">Stopped Only</option>
-        </select>
-        </div>
-      </div>
-
-      {/* Scrollable Container Table */}
-      <div className="flex-1 min-h-0">
-      {sortedAndFilteredContainers.length === 0 ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center">
-          <Container className="h-12 w-12 text-gray-400 dark:text-gray-500 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-            No Containers Found
-          </h3>
-          <p className="text-gray-600 dark:text-gray-300">
-            {searchTerm || filter !== "all"
-              ? "Try adjusting your search or filter criteria."
-              : "No Docker containers are available."}
-          </p>
-            </div>
-        </div>
-      ) : (
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md h-full flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-hidden">
-              <div className="h-full overflow-y-auto">
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0 z-10">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                    <button
-                      onClick={() => {
-                        if (sortBy === "name") {
-                          setSortDirection(
-                            sortDirection === "asc" ? "desc" : "asc"
-                          );
-                        } else {
-                          setSortBy("name");
-                          setSortDirection("asc");
-                        }
-                      }}
-                      className="flex items-center space-x-1 hover:text-gray-700 dark:hover:text-gray-100 transition-colors"
-                    >
-                      <span>Container</span>
-                      {sortBy === "name" &&
-                        (sortDirection === "asc" ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        ))}
-                    </button>
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                    <button
-                      onClick={handleStateSort}
-                      className="flex items-center space-x-1 hover:text-gray-700 dark:hover:text-gray-100 transition-colors"
-                    >
-                      <span>State</span>
-                      {sortBy === "state" &&
-                        (sortDirection === "asc" ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        ))}
-                    </button>
-                    {sortBy === "state" && (
-                      <div className="text-xs text-gray-400 mt-1 normal-case">
-                        {sortDirection === "asc"
-                          ? "Running first"
-                          : "Exited first"}
-                      </div>
-                    )}
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                    Ports
-                  </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                        Image
-                      </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                {sortedAndFilteredContainers.map((container) => {
-                  const isMonitorable = canBeMonitored(container.state);
-                  const isLogsApi = container.name === "log-monitor-api";
-                  return (
-                    <tr
-                      key={container.id}
-                      onClick={isLogsApi ? undefined : () => onContainerSelect(container)}
-                      className={`transition-colors duration-150
-                        ${!isMonitorable ? "opacity-60" : ""}
-                        ${isLogsApi ? "cursor-not-allowed" : "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"}`}
-                    >
-                      {/* Container Name */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <Container className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-3" />
-                          <div>
-                            <div className="text-lg font-medium text-gray-900 dark:text-white">
-                              {container.name}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">
-                              {container.id.substring(0, 12)}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* State */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStateColor(
-                            container.state
-                          )}`}
-                        >
-                          {getStateIcon(container.state)}
-                          <span className="ml-1 capitalize">
-                            {container.state}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div
-                          className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
-                          title={container.status}
-                        >
-                          {container.status}
-                        </div>
-                      </td>
-
-                      {/* Ports */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-900 dark:text-white">
-                          {formatPorts(container.ports)}
-                        </div>
-                      </td>
-
-                          {/* Image */}
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div
-                              className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
-                              title={container.image}
-                            >
-                              {container.image}
-                            </div>
-                          </td>
-
-                      {/* Actions */}
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium flex items-center gap-2">
-                        <button
-                          className={`inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md transition-colors duration-200 ${
-                            isMonitorable
-                              ? "text-blue-700 bg-blue-100 hover:bg-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:hover:bg-blue-900/40"
-                              : "text-yellow-700 bg-yellow-100 hover:bg-yellow-200 dark:text-yellow-400 dark:bg-yellow-900/20 dark:hover:bg-yellow-900/40"
-                          }`}
-                        >
-                          {isMonitorable ? "Monitor Logs" : "View Details"}
-                        </button>
-                        {/* Favorite star icon */}
-                        <button
-                          onClick={(e) => toggleFavorite(e, container)}
-                          title={favoriteIds.has(container.id) ? "Remove from favorites" : "Add to favorites"}
-                          className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                        >
-                          <Star
-                            className={`h-4 w-4 ${favoriteIds.has(container.id) ? 'text-yellow-400 fill-current' : 'text-gray-400'}`}
-                          />
-                        </button>
-                        {!isMonitorable && (
-                          <div className="mt-1 flex items-center text-xs text-yellow-600 dark:text-yellow-400">
-                            <AlertCircle className="h-3 w-3 mr-1" />
-                            <span>Not running</span>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="flex justify-between items-center">
+            <div className="flex items-center">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className="mr-4 p-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              )}
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+                  {server
+                    ? `Server Name: ${server.name}`
+                    : "Select a server to view containers"}
+                </h2>
+                <p className="text-gray-600 dark:text-gray-300 mt-1">
+                  {server ? `(${server.url})` : ""}
+                </p>
               </div>
+            </div>
+
+            {/* Server Stats */}
+            {server && (
+              <ServerStats
+                loading={loadingStats}
+                statusSuccess={true}
+                hasStats={!!serverStats}
+                displayData={displayStats || {}}
+              />
+            )}
+
+            <button
+              onClick={() => {
+                fetchContainers();
+                fetchServerStats();
+              }}
+              disabled={!server}
+              className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
+            >
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Refresh
+            </button>
+          </div>
+
+          {/* Search and Filter */}
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search containers..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="all">All Containers</option>
+              <option value="running">Running Only</option>
+              <option value="stopped">Stopped Only</option>
+            </select>
+
+            {/* Clear Filters Button */}
+            <button
+              onClick={() => {
+                if (searchTerm || filter !== "all") {
+                  setSearchTerm("");
+                  setFilter("all");
+                }
+              }}
+              disabled={!searchTerm && filter === "all"}
+              className={`px-4 py-2 rounded-lg transition-colors duration-200 flex items-center whitespace-nowrap ${
+                searchTerm || filter !== "all"
+                  ? "bg-red-100 dark:bg-red-900/20 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/30"
+                  : "bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+              }`}
+              title={
+                searchTerm || filter !== "all"
+                  ? "Clear all filters"
+                  : "No filters to clear"
+              }
+            >
+              <svg
+                className="h-4 w-4 mr-2"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+              Clear Filters
+            </button>
+
+            {/* Container Count */}
+            <div className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 rounded-lg flex items-center whitespace-nowrap border border-blue-200 dark:border-blue-700">
+              Total Container : {sortedAndFilteredContainers.length}
+            </div>
           </div>
         </div>
-      )}
-      </div>
+
+        {/* Scrollable Container Table */}
+        <div className="flex-1 min-h-0">
+          {sortedAndFilteredContainers.length === 0 ? (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-center">
+                <Container className="h-12 w-12 text-gray-400 dark:text-gray-500 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                  No Containers Found
+                </h3>
+                <p className="text-gray-600 dark:text-gray-300">
+                  {searchTerm || filter !== "all"
+                    ? "Try adjusting your search or filter criteria."
+                    : "No Docker containers are available."}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md h-full flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-hidden">
+                <div className="h-full overflow-y-auto">
+                  <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                    <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0 z-10">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                          <button
+                            onClick={() => {
+                              if (sortBy === "name") {
+                                setSortDirection(
+                                  sortDirection === "asc" ? "desc" : "asc"
+                                );
+                              } else {
+                                setSortBy("name");
+                                setSortDirection("asc");
+                              }
+                            }}
+                            className="flex items-center space-x-1 hover:text-gray-700 dark:hover:text-gray-100 transition-colors"
+                          >
+                            <span>Container</span>
+                            {sortBy === "name" &&
+                              (sortDirection === "asc" ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              ))}
+                          </button>
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                          <span>UPDATED AT</span>
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                          Ports
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                          Image
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                          <button
+                            onClick={handleStateSort}
+                            className="flex items-center space-x-1 hover:text-gray-700 dark:hover:text-gray-100 transition-colors"
+                          >
+                            <span>Status</span>
+                            {sortBy === "state" &&
+                              (sortDirection === "asc" ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              ))}
+                          </button>
+                          {sortBy === "state" && (
+                            <div className="text-xs text-gray-400 mt-1 normal-case">
+                              {sortDirection === "asc"
+                                ? "Running first"
+                                : "Exited first"}
+                            </div>
+                          )}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                      {sortedAndFilteredContainers.map((container) => {
+                        const isMonitorable = canBeMonitored(container.state);
+                        const isLogsApi = container.name === "log-monitor-api";
+                        return (
+                          <tr
+                            key={container.id}
+                            onClick={
+                              isLogsApi
+                                ? undefined
+                                : () => onContainerSelect(container)
+                            }
+                            className={`transition-colors duration-150
+                        ${!isMonitorable ? "opacity-60" : ""}
+                        ${
+                          isLogsApi
+                            ? "cursor-not-allowed"
+                            : "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+                        }`}
+                          >
+                            {/* Container Name */}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="flex items-center">
+                                <Container className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-3" />
+                                <div>
+                                  <div className="text-lg font-medium text-gray-900 dark:text-white">
+                                    {container.name}
+                                  </div>
+                                  <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">
+                                    {container.id.substring(0, 12)}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Status */}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div
+                                className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
+                                title={container.status}
+                              >
+                                {container.status}
+                              </div>
+                            </td>
+
+                            {/* Ports */}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm text-gray-900 dark:text-white">
+                                {formatPorts(container.ports)}
+                              </div>
+                            </td>
+
+                            {/* Image */}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div
+                                className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
+                                title={container.image}
+                              >
+                                {container.image}
+                              </div>
+                            </td>
+                            {/* State */}
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStateColor(
+                                  container.state
+                                )}`}
+                              >
+                                {getStateIcon(container.state)}
+                                <span className="ml-1 capitalize">
+                                  {container.state}
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
