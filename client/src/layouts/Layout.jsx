@@ -97,17 +97,29 @@ function Layout() {
       ];
     }
 
-    if (selectedServer && location.pathname.includes("/containers")) {
+    // เพิ่ม Server breadcrumb เมื่ออยู่ในหน้า containers หรือ monitoring
+    if (
+      selectedServer &&
+      (location.pathname.includes("/containers") ||
+        location.pathname.includes("/monitoring"))
+    ) {
       breadcrumbs.push({
         name: selectedServer.name,
-        active: location.pathname === `/containers/${selectedServer.id}`,
+        active:
+          location.pathname === `/containers/${selectedServer.id}` ||
+          location.pathname === `/dashboard/containers/${selectedServer.id}`,
+        path: `/dashboard/containers/${selectedServer.id}`,
       });
     }
 
+    // เพิ่ม Container breadcrumb เมื่ออยู่ในหน้า monitoring
     if (selectedContainer && location.pathname.includes("/monitoring")) {
       breadcrumbs.push({
         name: selectedContainer.name,
-        active: location.pathname === `/monitoring/${selectedContainer.id}`,
+        active:
+          location.pathname === `/monitoring/${selectedContainer.id}` ||
+          location.pathname === `/dashboard/monitoring/${selectedContainer.id}`,
+        path: `/dashboard/monitoring/${selectedContainer.id}`,
       });
     }
 
@@ -115,9 +127,10 @@ function Layout() {
   };
 
   const isActive = (path) => {
-    if (path === "/") {
+    if (path === "/" || path === "/dashboard") {
       return (
         location.pathname === "/" ||
+        location.pathname === "/dashboard" ||
         location.pathname.startsWith("/containers") ||
         location.pathname.startsWith("/monitoring")
       );
@@ -175,7 +188,7 @@ function Layout() {
             className={`w-full flex items-center ${
               sidebarCollapsed ? "justify-center px-1.5 py-2" : "px-3 py-2"
             } rounded-md text-sm font-medium transition-all duration-200 ${
-              isActive("/")
+              isActive("/dashboard")
                 ? "bg-blue-600 text-white"
                 : "text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-gray-700"
             }`}
@@ -256,24 +269,18 @@ function Layout() {
                     {getBreadcrumbs().map((breadcrumb, index) => (
                       <React.Fragment key={index}>
                         {index > 0 && <span className="text-gray-400">→</span>}
-                        <button
-                          onClick={() => {
-                            if (breadcrumb.name === "Dashboard" || breadcrumb.name === "Servers") {
-                              navigate("/dashboard");
-                            } else if (breadcrumb.name === "Login Status") {
-                              navigate("/dashboard/loginstatus");
-                            }
-                            // Login Logs จะไม่สามารถคลิกได้เพราะเป็นหน้าปลายทาง
-                          }}
-                          className={`transition-colors duration-200 ${
-                            breadcrumb.active
-                              ? "text-blue-600 dark:text-blue-400 font-medium cursor-default"
-                              : "text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                          }`}
-                          disabled={breadcrumb.active}
-                        >
-                          {breadcrumb.name}
-                        </button>
+                        {breadcrumb.active ? (
+                          <span className="text-blue-600 dark:text-blue-400 font-medium">
+                            {breadcrumb.name}
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => navigate(breadcrumb.path)}
+                            className="text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-200 cursor-pointer"
+                          >
+                            {breadcrumb.name}
+                          </button>
+                        )}
                       </React.Fragment>
                     ))}
                   </div>
