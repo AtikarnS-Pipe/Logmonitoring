@@ -65,9 +65,37 @@ function Layout() {
       localStorage.getItem("selectedContainer") || "null"
     );
 
-    const breadcrumbs = [
-      { name: "Servers", active: location.pathname === "/" },
-    ];
+    let breadcrumbs = [];
+
+    // Login Status breadcrumbs - เริ่มต้นที่ Login Status
+    if (location.pathname.startsWith("/dashboard/loginstatus")) {
+      breadcrumbs = [
+        {
+          name: "Login Status",
+          active: location.pathname === "/dashboard/loginstatus",
+        }
+      ];
+
+      // If on login log page
+      if (location.pathname.includes("/loginlog")) {
+        breadcrumbs.push({
+          name: "Login Logs",
+          active: location.pathname.includes("/loginlog"),
+        });
+      }
+    }
+    // Server management breadcrumbs
+    else if (location.pathname === "/" || location.pathname === "/dashboard") {
+      breadcrumbs = [
+        { name: "Servers", active: true }
+      ];
+    }
+    // Default dashboard breadcrumbs
+    else {
+      breadcrumbs = [
+        { name: "Dashboard", active: location.pathname === "/dashboard" }
+      ];
+    }
 
     if (selectedServer && location.pathname.includes("/containers")) {
       breadcrumbs.push({
@@ -228,15 +256,24 @@ function Layout() {
                     {getBreadcrumbs().map((breadcrumb, index) => (
                       <React.Fragment key={index}>
                         {index > 0 && <span className="text-gray-400">→</span>}
-                        <span
-                          className={
+                        <button
+                          onClick={() => {
+                            if (breadcrumb.name === "Dashboard" || breadcrumb.name === "Servers") {
+                              navigate("/dashboard");
+                            } else if (breadcrumb.name === "Login Status") {
+                              navigate("/dashboard/loginstatus");
+                            }
+                            // Login Logs จะไม่สามารถคลิกได้เพราะเป็นหน้าปลายทาง
+                          }}
+                          className={`transition-colors duration-200 ${
                             breadcrumb.active
-                              ? "text-blue-600 dark:text-blue-400 font-medium"
-                              : "text-gray-500 dark:text-gray-400"
-                          }
+                              ? "text-blue-600 dark:text-blue-400 font-medium cursor-default"
+                              : "text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                          }`}
+                          disabled={breadcrumb.active}
                         >
                           {breadcrumb.name}
-                        </span>
+                        </button>
                       </React.Fragment>
                     ))}
                   </div>
