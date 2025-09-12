@@ -1,7 +1,25 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import ReactApexChart from "react-apexcharts";
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const ApexChart = () => {
+  const location = useLocation();
+  const projectId = location.state?.projectId;
+  const serverName = location.state?.serverName;
+  
+  console.log('Received projectId from state:', projectId);
+  console.log('Received serverName from state:', serverName);
+
+  // Redirect back if no projectId provided
+  const navigate = useNavigate();
+  
+  useEffect(() => {
+    if (!projectId) {
+      console.log('No projectId found, redirecting back to login status');
+      navigate('/dashboard/loginstatus');
+    }
+  }, [projectId, navigate]);
+
   const [state, setState] = useState({
     series: [
       {
@@ -152,10 +170,13 @@ const ApexChart = () => {
           clearTimeout(reconnectTimeout);
         }
 
-        // เชื่อมต่อ SSE
-        eventSource = new EventSource('/backapi/logs');
+        // เชื่อมต่อ SSE พร้อมส่ง projectId
+        const sseUrl = projectId ? `/backapi/logs?projectId=${encodeURIComponent(projectId)}` : '/backapi/logs';
+        console.log('SSE URL:', sseUrl);
+        
+        eventSource = new EventSource(sseUrl);
         setConnectionStatus('Connecting...');
-        console.log('Attempting SSE connection...');
+        console.log('Attempting SSE connection with projectId:', projectId);
 
         eventSource.onopen = () => {
           console.log('SSE Connection opened successfully');
@@ -367,7 +388,7 @@ const ApexChart = () => {
         setConnectionStatus('Disconnected');
       }
     };
-  }, []);
+  }, [projectId]); // เพิ่ม projectId เป็น dependency เพื่อ reconnect เมื่อเปลี่ยน projectId
 
   // useEffect เพื่อประมวลผลข้อมูล failed logs เมื่อมีการเปลี่ยนแปลง
   useEffect(() => {
@@ -450,7 +471,7 @@ const ApexChart = () => {
     <div id="chart" className="p-4">
       <div className="flex flex-col items-center mb-4">
         <h4 className="text-xl font-semibold flex">
-          Top 5 Most Failed Login Steps (Real-time)
+          System Errors Ranked by Occurrence
         </h4>
         {/* <div className="text-sm flex">
           <h4 className="mr-1 font-semibold">Check Status : </h4>
@@ -502,7 +523,7 @@ const ApexChart = () => {
                 <thead className="bg-gray-50 dark:bg-gray-700">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                      #
+                      Date&Time
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                       Server ID
@@ -525,7 +546,16 @@ const ApexChart = () => {
                   {currentLogs.map((log, index) => (
                     <tr key={log._id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                        {startIndex + index + 1}
+                        {log.createdAt ? new Date(log.createdAt).toLocaleString('th-TH', {
+                          timeZone: 'Asia/Bangkok',
+                          year: 'numeric',
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                          hour12: false
+                        }) : 'N/A'}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm font-mono text-gray-900 dark:text-gray-100">
                         {log.serverId?.slice(-8) || 'N/A'}

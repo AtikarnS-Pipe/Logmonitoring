@@ -27,14 +27,41 @@ const Loginstatus = () => {
   });
 
   // Helper function to format timestamp
-  const formatLastCheck = (timestamp) => {
+  const formatLastCheck = (timestamp, serverStatus) => {
     try {
+      console.log('formatLastCheck received timestamp:', timestamp, 'status:', serverStatus);
+      
+      // Check if timestamp is valid
+      if (!timestamp || timestamp === null || timestamp === undefined) {
+        console.log('Invalid timestamp, returning appropriate message based on status');
+        // Return different messages based on server status
+        if (serverStatus === 'failed' || serverStatus === 'error') {
+          return 'Never checked';
+        }
+        return 'Not available';
+      }
+
       const now = new Date();
       const lastCheck = new Date(timestamp);
+      
+      console.log('Parsed date:', lastCheck);
+      console.log('Is valid date?', !isNaN(lastCheck.getTime()));
+      
+      // Check if date is valid
+      if (isNaN(lastCheck.getTime())) {
+        console.log('Invalid date, returning appropriate message based on status');
+        if (serverStatus === 'failed' || serverStatus === 'error') {
+          return 'Never checked';
+        }
+        return 'Not available';
+      }
+
       const diffMs = now - lastCheck;
       const diffMinutes = Math.floor(diffMs / (1000 * 60));
       const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
       const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+      console.log('Time difference (minutes):', diffMinutes);
 
       if (diffMinutes < 1) return 'Just now';
       if (diffMinutes < 60) return `${diffMinutes} minute${diffMinutes > 1 ? 's' : ''} ago`;
@@ -43,7 +70,8 @@ const Loginstatus = () => {
       
       return lastCheck.toLocaleDateString();
     } catch (error) {
-      return 'Unknown';
+      console.error('Error in formatLastCheck:', error);
+      return 'Not available';
     }
   };
 
@@ -112,8 +140,14 @@ const Loginstatus = () => {
         };
       })(source.onopen);
 
+      // Listen for LoginList event (the actual event from backend)
+      source.addEventListener('LoginList', (event) => {
+        console.log('Received "LoginList" event:', event.data);
+        handleSSEData(event.data);
+      });
+
       // Debug: Log all events
-      const eventTypes = ['message', 'data', 'login-status', 'update', 'ping', 'heartbeat'];
+      const eventTypes = ['message', 'data', 'login-status', 'update', 'ping', 'heartbeat', 'LoginList'];
       eventTypes.forEach(eventType => {
         source.addEventListener(eventType, (event) => {
           console.log(`Received "${eventType}" event:`, event.data);
@@ -132,17 +166,25 @@ const Loginstatus = () => {
           
           // Transform backend data to component format
           if (data.data && Array.isArray(data.data)) {
-            const transformedServers = data.data.map(server => ({
-              id: server.id,
-              name: server.name,
-              url: server.login_test_url,
-              status: server.lastStatus === 'success' ? 'online' : 'error',
-              authenticated: server.lastStatus === 'success',
-              lastCheck: formatLastCheck(server.lastUpdatedAt),
-              message: server.lastStatus === 'success' 
-                ? 'Authentication successful.' 
-                : 'Authentication failed. Please check service.'
-            }));
+            const transformedServers = data.data.map(server => {
+              console.log('Processing server:', server);
+              console.log('Server lastUpdatedAt:', server.lastUpdatedAt);
+              console.log('Server lastStatus:', server.lastStatus);
+              
+              const serverStatus = server.lastStatus === 'success' ? 'online' : 'error';
+              
+              return {
+                id: server.id,
+                name: server.name,
+                url: server.login_test_url,
+                status: serverStatus,
+                authenticated: server.lastStatus === 'success',
+                lastCheck: formatLastCheck(server.lastUpdatedAt, serverStatus),
+                message: server.lastStatus === 'success' 
+                  ? 'Authentication successful. Click to view logs.' 
+                  : 'Authentication failed. Click to view error logs.'
+              };
+            });
             
             setServers(transformedServers);
             
@@ -197,10 +239,14 @@ const Loginstatus = () => {
   }, [eventSource]);
 
   const handleServerClick = (server) => {
-    if (server.authenticated) {
-      // Navigate to login log with server ID
-      navigate(`/loginstatus/loginlog?serverId=${server.id}`);
-    }
+    // Allow navigation for both authenticated and failed servers to view logs
+    navigate('/dashboard/loginstatus/loginlog', { 
+      state: { 
+        projectId: server.id,
+        serverName: server.name,
+        serverStatus: server.authenticated ? 'success' : 'failed'
+      } 
+    });
   };
 
   const filteredServers = servers.filter((server) => {
@@ -245,16 +291,6 @@ const Loginstatus = () => {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      {/* Connection Status */}
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Server Login Status</h1>
-        <div className="flex items-center gap-2">
-          <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`}></div>
-          <span className="text-sm text-gray-600">
-            {isConnected ? 'Live Data' : 'Offline'}
-          </span>
-        </div>
-      </div>
 
       {/* Stats */}
       <ServerSummaryCards
@@ -320,14 +356,10 @@ const Loginstatus = () => {
           <div
             key={`${server.id}-${index}`}
             onClick={() => handleServerClick(server)}
-            className={`bg-white rounded-xl border-2 p-6 transition-all duration-200 ${getStatusColor(
+            className={`bg-white rounded-xl border-2 p-6 transition-all duration-200 cursor-pointer hover:shadow-lg hover:scale-[1.02] ${getStatusColor(
               server.status,
               server.authenticated
-            )} ${
-              server.authenticated
-                ? "cursor-pointer hover:shadow-lg hover:scale-[1.02]"
-                : "cursor-not-allowed opacity-75"
-            }`}
+            )}`}
           >
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
@@ -335,9 +367,6 @@ const Loginstatus = () => {
                 <div>
                   <h3 className="font-semibold text-gray-900 flex items-center gap-2">
                     {server.name}
-                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
-                      ID: {server.id}
-                    </span>
                   </h3>
                   <p className="text-sm text-gray-600">{server.url}</p>
                 </div>
@@ -368,9 +397,6 @@ const Loginstatus = () => {
             <div className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-1 text-gray-500">
                 <Clock className="w-4 h-4" />
-                Last check: {server.lastCheck}
-              </span>
-              <span className="text-gray-500">
                 Last check: {server.lastCheck}
               </span>
             </div>

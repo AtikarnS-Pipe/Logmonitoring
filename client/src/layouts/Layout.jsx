@@ -65,13 +65,37 @@ function Layout() {
       localStorage.getItem("selectedContainer") || "null"
     );
 
-    const breadcrumbs = [
-      {
-        name: "Servers",
-        active: location.pathname === "/" || location.pathname === "/dashboard",
-        path: "/dashboard",
-      },
-    ];
+    let breadcrumbs = [];
+
+    // Login Status breadcrumbs - เริ่มต้นที่ Login Status
+    if (location.pathname.startsWith("/dashboard/loginstatus")) {
+      breadcrumbs = [
+        {
+          name: "Login Status",
+          active: location.pathname === "/dashboard/loginstatus",
+        }
+      ];
+
+      // If on login log page
+      if (location.pathname.includes("/loginlog")) {
+        breadcrumbs.push({
+          name: "Login Logs",
+          active: location.pathname.includes("/loginlog"),
+        });
+      }
+    }
+    // Server management breadcrumbs
+    else if (location.pathname === "/" || location.pathname === "/dashboard") {
+      breadcrumbs = [
+        { name: "Servers", active: true }
+      ];
+    }
+    // Default dashboard breadcrumbs
+    else {
+      breadcrumbs = [
+        { name: "Dashboard", active: location.pathname === "/dashboard" }
+      ];
+    }
 
     // เพิ่ม Server breadcrumb เมื่ออยู่ในหน้า containers หรือ monitoring
     if (

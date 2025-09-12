@@ -36,7 +36,7 @@ function App() {
           <Route path="containers/:serverId" element={<ContainersPage />} />
           <Route path="monitoring/:containerId" element={<MonitoringPage />} />
           <Route path="loginstatus" element={<Loginstatus />} />
-          <Route path="loginstatus/Loginlog" element={<ApexChart />} />
+          <Route path="loginstatus/loginlog" element={<ApexChart />} />
         </Route>
 
       </Routes>
