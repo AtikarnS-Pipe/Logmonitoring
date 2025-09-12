@@ -1,7 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { Lock, Mail, Eye, EyeOff, Loader2 } from "lucide-react";
+import { User, Lock, Mail, Eye, EyeOff, Loader2 } from "lucide-react";
 
 function Login() {
   const [username, setUsername] = useState("");
@@ -64,10 +64,10 @@ function Login() {
         <form onSubmit={handleLogin} className="space-y-4">
           {/* Username */}
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Enter your email address"
+              placeholder="Enter your username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               disabled={disabled || loading}
@@ -105,7 +105,7 @@ function Login() {
             className={`w-full py-2 rounded-lg flex items-center justify-center space-x-2 transition 
                        ${disabled || loading ? "bg-gray-400 cursor-not-allowed" : "bg-blue-500 hover:bg-blue-600 text-white"}`}
           >
-            <Lock className="w-5 h-5" />
+            {/* <Lock className="w-5 h-5" /> */}
             <span>Sign in</span>
           </button>
         </form>

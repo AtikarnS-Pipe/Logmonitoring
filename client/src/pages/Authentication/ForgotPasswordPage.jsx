@@ -1,7 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { Mail, ArrowRight } from "lucide-react";
+import { User, Mail, ArrowRight } from "lucide-react";
 
 function ForgotPassword() {
   const [username, setUsername] = useState("");
@@ -19,7 +19,7 @@ function ForgotPassword() {
       // ส่งต่อ username ไปหน้า Verify
       navigate("/verify-otp", { state: { username } });
     } catch (err) {
-      setError("ไม่พบผู้ใช้นี้หรือส่ง OTP ไม่สำเร็จ");
+      setError("Cannot send OTP. Please try again later.");
     } finally {
       setLoading(false);
     }
@@ -39,18 +39,18 @@ function ForgotPassword() {
           Forgot Password
         </h2>
         <p className="text-sm text-gray-500 text-center mb-6">
-          Enter your email to receive an OTP
+          Enter your username to receive an OTP
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Enter your email address"
+              placeholder="Enter your username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none"
+              className="w-full pl-12 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none"
             />
           </div>
 
