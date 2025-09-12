@@ -29,7 +29,7 @@ function MonitoringPage() {
       setFavoriteIds(ids);
     } else {
       // If no server or container is selected, redirect to servers page
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [containerId, navigate]);
 
@@ -65,9 +65,9 @@ function MonitoringPage() {
 
   const handleBack = () => {
     if (selectedServer) {
-      navigate(`/containers/${selectedServer.id}`);
+      navigate(`/dashboard/containers/${selectedServer.id}`);
     } else {
-      navigate("/");
+      navigate("/dashboard");
     }
   };
 

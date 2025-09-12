@@ -8,7 +8,7 @@ function ServersPage() {
   const handleServerSelect = (server) => {
     // Store selected server in localStorage for sharing between routes
     localStorage.setItem("selectedServer", JSON.stringify(server));
-    navigate(`/containers/${server.id}`);
+    navigate(`/dashboard/containers/${server.id}`);
   };
 
   return (

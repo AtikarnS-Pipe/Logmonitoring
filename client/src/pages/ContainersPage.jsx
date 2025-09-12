@@ -23,7 +23,7 @@ function ContainersPage() {
       setFavoriteIds(ids);
     } else {
       // If no server is selected, redirect to servers page
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [serverId, navigate]);
 
@@ -49,11 +49,11 @@ function ContainersPage() {
   const handleContainerSelect = (container) => {
     // Store selected container in localStorage
     localStorage.setItem("selectedContainer", JSON.stringify(container));
-    navigate(`/monitoring/${container.id}`);
+    navigate(`/dashboard/monitoring/${container.id}`);
   };
 
   const handleBack = () => {
-    navigate("/");
+    navigate("/dashboard");
   };
 
   if (!selectedServer) {
