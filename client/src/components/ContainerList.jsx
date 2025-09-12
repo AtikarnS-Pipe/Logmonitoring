@@ -310,9 +310,10 @@ const ContainerList = ({
               {onBack && (
                 <button
                   onClick={onBack}
-                  className="mr-4 p-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
+                  className="flex gap-2 mr-4 py-2 px-3 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors duration-200 border border-gray-200 dark:border-gray-600"
                 >
                   <ArrowLeft className="h-5 w-5" />
+                  <span className='text-sm'>Back</span>
                 </button>
               )}
               <div>
@@ -435,11 +436,14 @@ const ContainerList = ({
           ) : (
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md h-full flex flex-col overflow-hidden">
               <div className="flex-1 overflow-hidden">
-                <div className="h-full overflow-y-auto">
-                  <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <div className="h-full overflow-x-auto overflow-y-auto">
+                  <table
+                    className="w-full divide-y divide-gray-200 dark:divide-gray-700"
+                    style={{ minWidth: "800px" }}
+                  >
                     <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0 z-10">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                           <button
                             onClick={() => {
                               if (sortBy === "name") {
@@ -462,16 +466,16 @@ const ContainerList = ({
                               ))}
                           </button>
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider hidden md:table-cell">
                           <span>UPDATED AT</span>
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider hidden lg:table-cell">
                           Ports
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider hidden xl:table-cell">
                           Image
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                           <button
                             onClick={handleStateSort}
                             className="flex items-center space-x-1 hover:text-gray-700 dark:hover:text-gray-100 transition-colors"
@@ -515,55 +519,55 @@ const ContainerList = ({
                         }`}
                           >
                             {/* Container Name */}
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-4 py-4 whitespace-nowrap">
                               <div className="flex items-center">
                                 <Container className="h-5 w-5 text-blue-600 dark:text-blue-400 mr-3" />
-                                <div>
-                                  <div className="text-lg font-medium text-gray-900 dark:text-white">
+                                <div className="min-w-0">
+                                  <div className="text-sm font-medium text-gray-900 dark:text-white truncate max-w-[150px] sm:max-w-[200px]">
                                     {container.name}
                                   </div>
-                                  <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">
+                                  <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[120px] sm:max-w-[160px]">
                                     {container.id.substring(0, 12)}
                                   </div>
                                 </div>
                               </div>
                             </td>
 
-                            {/* Status */}
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            {/* Status - Hidden on small screens */}
+                            <td className="px-4 py-4 whitespace-nowrap hidden md:table-cell">
                               <div
-                                className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
+                                className="text-sm text-gray-900 dark:text-white max-w-[150px] truncate"
                                 title={container.status}
                               >
                                 {container.status}
                               </div>
                             </td>
 
-                            {/* Ports */}
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="text-sm text-gray-900 dark:text-white">
+                            {/* Ports - Hidden on medium and smaller screens */}
+                            <td className="px-4 py-4 whitespace-nowrap hidden lg:table-cell">
+                              <div className="text-sm text-gray-900 dark:text-white max-w-[120px] truncate">
                                 {formatPorts(container.ports)}
                               </div>
                             </td>
 
-                            {/* Image */}
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            {/* Image - Hidden on large and smaller screens */}
+                            <td className="px-4 py-4 whitespace-nowrap hidden xl:table-cell">
                               <div
-                                className="text-sm text-gray-900 dark:text-white max-w-xs truncate"
+                                className="text-sm text-gray-900 dark:text-white max-w-[150px] truncate"
                                 title={container.image}
                               >
                                 {container.image}
                               </div>
                             </td>
                             {/* State */}
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-4 py-4 whitespace-nowrap">
                               <div
                                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStateColor(
                                   container.state
                                 )}`}
                               >
                                 {getStateIcon(container.state)}
-                                <span className="ml-1 capitalize">
+                                <span className="ml-1 capitalize sm:inline hidden">
                                   {container.state}
                                 </span>
                               </div>
