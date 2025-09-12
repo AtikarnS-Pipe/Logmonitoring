@@ -19,6 +19,19 @@ const Loginstatus = () => {
   const [activeFilter, setActiveFilter] = useState("all");
   const [isConnected, setIsConnected] = useState(false);
   const [eventSource, setEventSource] = useState(null);
+  const [showAddProjectModal, setShowAddProjectModal] = useState(false);
+  const [projectForm, setProjectForm] = useState({
+    projectName: '',
+    url: '',
+    tagEmail: '',
+    tagPassword: '',
+    tagSubmit: '',
+    username: '',
+    password: '',
+    expectedSuccessMessage: ''
+  });
+  const [emailDropdownOpen, setEmailDropdownOpen] = useState(false);
+  const [emailInputType, setEmailInputType] = useState(''); // 'email' หรือ 'username'
 
   const [stats, setStats] = useState({
     total: 0,
@@ -249,6 +262,95 @@ const Loginstatus = () => {
     });
   };
 
+  const handleAddProject = () => {
+    setShowAddProjectModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowAddProjectModal(false);
+    setProjectForm({
+      projectName: '',
+      url: '',
+      tagEmail: '',
+      tagPassword: '',
+      tagSubmit: '',
+      username: '',
+      password: '',
+      expectedSuccessMessage: ''
+    });
+    setEmailDropdownOpen(false);
+    setEmailInputType('');
+  };
+
+  const handleFormChange = (field, value) => {
+    setProjectForm(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const handleEmailChange = (value) => {
+    setProjectForm(prev => ({
+      ...prev,
+      tagEmail: value
+    }));
+
+    // Auto-detect input type based on value
+    if (value.includes('@')) {
+      setEmailInputType('email');
+      setEmailDropdownOpen(false);
+    } else if (value.length > 0) {
+      setEmailDropdownOpen(true);
+    } else {
+      setEmailDropdownOpen(false);
+      setEmailInputType('');
+    }
+  };
+
+  const selectEmailType = (type) => {
+    setEmailInputType(type);
+    setEmailDropdownOpen(false);
+    
+    // Update the field name based on selection
+    if (type === 'email') {
+      setProjectForm(prev => ({
+        ...prev,
+        tagEmail: 'input[type="email"]'
+      }));
+    } else if (type === 'username') {
+      setProjectForm(prev => ({
+        ...prev,
+        tagEmail: 'input[name="username"]'
+      }));
+    }
+  };
+
+  const handleConfirmProject = () => {
+    // Include input type in the data sent to backend
+    const projectData = {
+      ...projectForm,
+      emailInputType: emailInputType || (projectForm.tagEmail.includes('@') ? 'email' : 'username')
+    };
+    
+    console.log('Adding new project:', projectData);
+    // TODO: ส่งข้อมูลไป backend
+    handleCloseModal();
+  };
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (emailDropdownOpen && !event.target.closest('.email-field-container')) {
+        setEmailDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [emailDropdownOpen]);
+
   const filteredServers = servers.filter((server) => {
     const matchesSearch =
       server.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -291,6 +393,181 @@ const Loginstatus = () => {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
+      {/* Add Project Modal */}
+      {showAddProjectModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div className="p-6">
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
+                Edit Project
+              </h2>
+              <p className="text-gray-600 dark:text-gray-300 mb-6">
+                Update your project details
+              </p>
+
+              <div className="space-y-4">
+                {/* Project Name */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Project Name
+                  </label>
+                  <input
+                    type="text"
+                    value={projectForm.projectName}
+                    onChange={(e) => handleFormChange('projectName', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="VDI"
+                  />
+                </div>
+
+                {/* URL */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    URL
+                  </label>
+                  <input
+                    type="url"
+                    value={projectForm.url}
+                    onChange={(e) => handleFormChange('url', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="https://example.com"
+                  />
+                </div>
+
+                {/* Tag Email */}
+                <div className="flex items-center relative email-field-container">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Email
+                  </label>
+                  <div className="flex-1 relative">
+                    <input
+                      type="text"
+                      value={projectForm.tagEmail}
+                      onChange={(e) => handleEmailChange(e.target.value)}
+                      onFocus={() => {
+                        if (projectForm.tagEmail.length > 0 && !projectForm.tagEmail.includes('@') && !emailInputType) {
+                          setEmailDropdownOpen(true);
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                      placeholder={emailInputType === 'email' ? 'input[type="email"]' : emailInputType === 'username' ? 'input[name="username"]' : 'Start typing...'}
+                    />
+                    
+
+                    {/* Dropdown */}
+                    {emailDropdownOpen && (
+                      <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-md shadow-lg z-10">
+                        <button
+                          type="button"
+                          onClick={() => selectEmailType('email')}
+                          className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-900 dark:text-white flex items-center justify-between"
+                        >
+                          <span>Email Input</span>
+                          <span className="text-xs text-gray-500 dark:text-gray-400">input[type="email"]</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectEmailType('username')}
+                          className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-900 dark:text-white flex items-center justify-between border-t border-gray-200 dark:border-gray-600"
+                        >
+                          <span>Username Input</span>
+                          <span className="text-xs text-gray-500 dark:text-gray-400">input[name="username"]</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tag Password */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Password
+                  </label>
+                  <input
+                    type="text"
+                    value={projectForm.tagPassword}
+                    onChange={(e) => handleFormChange('tagPassword', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder='input[name="password"]'
+                  />
+                </div>
+
+                {/* Tag Submit */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Submit
+                  </label>
+                  <input
+                    type="text"
+                    value={projectForm.tagSubmit}
+                    onChange={(e) => handleFormChange('tagSubmit', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder='type="submit"'
+                  />
+                </div>
+
+                {/* Username */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    value={projectForm.username}
+                    onChange={(e) => handleFormChange('username', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="admin"
+                  />
+                </div>
+
+                {/* Password */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={projectForm.password}
+                    onChange={(e) => handleFormChange('password', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="admin123"
+                  />
+                </div>
+
+                {/* Expected Success Message */}
+                <div className="flex items-center">
+                  <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Expected Success Message
+                  </label>
+                  <input
+                    type="text"
+                    value={projectForm.expectedSuccessMessage}
+                    onChange={(e) => handleFormChange('expectedSuccessMessage', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="Dashboard"
+                  />
+                </div>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex justify-end gap-3 mt-6">
+                <button
+                  onClick={handleCloseModal}
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleConfirmProject}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Stats */}
       <ServerSummaryCards
@@ -343,7 +620,10 @@ const Loginstatus = () => {
           >
             Offline
           </button>
-          <button className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center gap-2">
+          <button 
+            onClick={handleAddProject}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center gap-2"
+          >
             <Plus className="w-4 h-4" />
             Add Project
           </button>
@@ -356,7 +636,7 @@ const Loginstatus = () => {
           <div
             key={`${server.id}-${index}`}
             onClick={() => handleServerClick(server)}
-            className={`bg-white rounded-xl border-2 p-6 transition-all duration-200 cursor-pointer hover:shadow-lg hover:scale-[1.02] ${getStatusColor(
+            className={`bg-white rounded-xl shadow-lg p-6 transition-all duration-200 cursor-pointer hover:shadow-lg hover:scale-[1.02] ${getStatusColor(
               server.status,
               server.authenticated
             )}`}
@@ -372,7 +652,7 @@ const Loginstatus = () => {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex">
                 <button
                   className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
                   onClick={(e) => {
@@ -381,6 +661,15 @@ const Loginstatus = () => {
                   }}
                 >
                   <ExternalLink className="w-4 h-4" />
+                </button>
+                <button
+                  className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigator.clipboard.writeText(server.url);
+                  }}
+                >
+                  <Copy className="w-4 h-4" />
                 </button>
                 <button
                   className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
