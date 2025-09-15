@@ -9,6 +9,7 @@ function ResetPassword() {
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
+  const [successState, setSuccessState] = useState(false);
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ function ResetPassword() {
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("รหัสผ่านไม่ตรงกัน");
+      setError("Passwords do not match");
       return;
     }
 
@@ -44,7 +45,12 @@ function ResetPassword() {
           },
         }
       );
-      setSuccess("เปลี่ยนรหัสผ่านสำเร็จ กำลังกลับไปหน้า Login...");
+      setSuccess("Password reset successful. Redirecting to login...");
+      setSuccessState(true);
+      setTimeout(() => {
+        localStorage.removeItem("resetToken");
+        navigate("/");
+      }, 1500);
       setTimeout(() => {
         localStorage.removeItem("resetToken");
         navigate("/");
@@ -72,7 +78,7 @@ function ResetPassword() {
           Create a new password
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 ">
           {/* new password */}
           <div className="relative">
             <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -81,7 +87,7 @@ function ResetPassword() {
               placeholder="Enter new password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none appearance-none"
+              className="w-full pl-12 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none appearance-none"
             />
             <button
               type="button"
@@ -100,7 +106,7 @@ function ResetPassword() {
               placeholder="Confirm new password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none appearance-none"
+              className="w-full pl-12 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:outline-none appearance-none"
             />
             <button
               type="button"
@@ -116,12 +122,18 @@ function ResetPassword() {
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-lg flex items-center justify-center space-x-2 transition"
+            disabled={loading || successState}
+            className={`w-full py-2 rounded-lg flex items-center justify-center space-x-2 transition-all duration-500 ${
+              successState
+                ? "bg-green-500 hover:bg-green-600 text-white animate-pulse"
+                : "bg-blue-500 hover:bg-blue-600 text-white"
+            }`}
           >
-            <Key className="w-5 h-5" />
-            <span>{loading ? "Resetting..." : "Reset Password"}</span>
+            <span>
+              {loading ? "Resetting..." : successState ? "Password Changed" : "Reset Password"}
+            </span>
           </button>
+
         </form>
 
         <div className="mt-4 text-center">
