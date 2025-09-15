@@ -9,6 +9,8 @@ import {
   CheckCircle,
   XCircle,
   Clock,
+  SquarePen,
+  Trash2
 } from "lucide-react";
 
 
@@ -669,7 +671,7 @@ const Loginstatus = () => {
                     navigator.clipboard.writeText(server.url);
                   }}
                 >
-                  <Copy className="w-4 h-4" />
+                  <SquarePen className="w-4 h-4" />
                 </button>
                 <button
                   className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
@@ -678,7 +680,7 @@ const Loginstatus = () => {
                     navigator.clipboard.writeText(server.url);
                   }}
                 >
-                  <Copy className="w-4 h-4" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
