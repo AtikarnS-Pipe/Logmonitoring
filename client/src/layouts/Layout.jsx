@@ -73,7 +73,7 @@ function Layout() {
         {
           name: "Login Status",
           active: location.pathname === "/dashboard/loginstatus",
-        }
+        },
       ];
 
       // If on login log page
@@ -86,14 +86,12 @@ function Layout() {
     }
     // Server management breadcrumbs
     else if (location.pathname === "/" || location.pathname === "/dashboard") {
-      breadcrumbs = [
-        { name: "Servers", active: true }
-      ];
+      breadcrumbs = [{ name: "Servers", active: true }];
     }
     // Default dashboard breadcrumbs
     else {
       breadcrumbs = [
-        { name: "Dashboard", active: location.pathname === "/dashboard" }
+        { name: "Dashboard", active: location.pathname === "/dashboard" },
       ];
     }
 
@@ -202,7 +200,11 @@ function Layout() {
             onClick={() => navigate("/dashboard/loginstatus")}
             className={`w-full flex items-center ${
               sidebarCollapsed ? "justify-center px-1.5 py-2" : "px-3 py-2"
-            } rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-gray-700 transition-all duration-200`}
+            } rounded-md text-sm font-medium transition-all duration-200 ${
+              isActive("/dashboard/loginstatus")
+                ? "bg-blue-600 text-white"
+                : "text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-gray-700"
+            }`}
             title={sidebarCollapsed ? "Login status" : ""}
           >
             <LogIn className="h-4 w-4" />

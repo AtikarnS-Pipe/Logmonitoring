@@ -28,6 +28,10 @@ export default defineConfig(({ mode }) => {
                 proxyReq.setHeader('Cache-Control', 'no-cache');
                 proxyReq.setHeader('Connection', 'keep-alive');
               }
+              // เพิ่ม headers สำหรับ API requests
+              if (req.method === 'POST' && req.url.includes('/login/')) {
+                proxyReq.setHeader('Content-Type', 'application/json');
+              }
             });
           }
         },
