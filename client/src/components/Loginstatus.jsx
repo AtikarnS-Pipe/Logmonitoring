@@ -23,6 +23,7 @@ const Loginstatus = () => {
   const [isConnected, setIsConnected] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [message, setMessage] = useState("");
   const [serverToDelete, setServerToDelete] = useState(null);
   const [eventSource, setEventSource] = useState(null);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
@@ -306,22 +307,27 @@ const Loginstatus = () => {
 
       if (response.data.success) {
         console.log("Server deleted successfully");
+        setMessage("Server Deleted Successfully");
         setStatusPopup("success");
-        // Update local state to remove deleted server
         setServers(prevServers => prevServers.filter(s => s.id !== serverToDelete.id));
       } else {
         console.error("Failed to delete server:", response.data.message);
+        setMessage("Failed to Delete Server");
         setStatusPopup("error");
       }
     } catch (error) {
       console.error("Error deleting server:", error);
       console.error("Error response:", error.response?.data);
       console.error("Error status:", error.response?.status);
+      setMessage("Error Deleting Server");
       setStatusPopup("error");
     } finally {
       setShowDeleteConfirm(false);
       setServerToDelete(null);
-      setTimeout(() => setStatusPopup(null), 3000);
+      setTimeout(() => {
+        setStatusPopup(null);
+        setMessage("");
+      }, 3000);
     }
   };
 
@@ -340,7 +346,7 @@ const Loginstatus = () => {
       projectName: server.name || "",
       url: server.url || "",
       tagEmail: "", // These would need to come from server data if stored
-      tagPassword: "",
+      tagPassword: 'input[name="password"]', // Set default password tag
       tagSubmit: "",
       username: "",
       password: "",
@@ -357,7 +363,7 @@ const Loginstatus = () => {
       projectName: "",
       url: "",
       tagEmail: "",
-      tagPassword: "",
+      tagPassword: 'input[name="password"]',
       tagSubmit: "",
       username: "",
       password: "",
@@ -373,7 +379,7 @@ const Loginstatus = () => {
       projectName: "",
       url: "",
       tagEmail: "",
-      tagPassword: "",
+      tagPassword: 'input[name="password"]',
       tagSubmit: "",
       username: "",
       password: "",
@@ -465,15 +471,21 @@ const Loginstatus = () => {
 
       if (response.data.success) {
         console.log("Project created successfully:", response.data.data);
+        setMessage("Project Created Successfully");
         setStatusPopup("success");
         handleCloseModal();
         setTimeout(() => {
           setStatusPopup(null);
+          setMessage("");
         }, 3000);
       } else {
         console.error("Failed to create project:", response.data.message);
+        setMessage("Failed to Create Project");
         setStatusPopup("error");
-        // Optionally show error message to user
+        setTimeout(() => {
+          setStatusPopup(null);
+          setMessage("");
+        }, 3000);
       }
     } catch (error) {
       console.error(
@@ -485,14 +497,20 @@ const Loginstatus = () => {
         console.error(
           "Authentication failed - token may be invalid or expired"
         );
-        // Redirect to login or refresh token
+        setMessage("Authentication Failed");
         localStorage.removeItem("accessToken");
-        // navigate('/login');
       } else if (error.response?.status === 403) {
         console.error("Access forbidden - insufficient permissions");
+        setMessage("Access Forbidden");
+      } else {
+        setMessage("Error Creating Project");
       }
 
-      // Optionally show error message to user
+      setStatusPopup("error");
+      setTimeout(() => {
+        setStatusPopup(null);
+        setMessage("");
+      }, 3000);
     }
   };
 
@@ -500,6 +518,8 @@ const Loginstatus = () => {
     if (!serverToDelete) return; // serverToDelete is reused as the server being edited
 
     try {
+      console.log("Edit form data:", projectForm); // Debug log
+      
       // Map frontend form data to backend expected format
       const projectData = {
         update_data: {
@@ -516,6 +536,8 @@ const Loginstatus = () => {
           assertAfterLogin: projectForm.expectedSuccessMessage,
         }
       };
+
+      console.log("Sending edit data to backend:", projectData); // Debug log
 
       // Get access token from localStorage
       let accessToken =
@@ -536,14 +558,21 @@ const Loginstatus = () => {
 
       if (response.data.success) {
         console.log("Project updated successfully:", response.data.data);
+        setMessage("Project Updated Successfully");
         setStatusPopup("success");
         handleCloseEditModal();
         setTimeout(() => {
           setStatusPopup(null);
+          setMessage("");
         }, 3000);
       } else {
         console.error("Failed to update project:", response.data.message);
+        setMessage("Failed to Update Project");
         setStatusPopup("error");
+        setTimeout(() => {
+          setStatusPopup(null);
+          setMessage("");
+        }, 3000);
       }
     } catch (error) {
       console.error(
@@ -555,14 +584,19 @@ const Loginstatus = () => {
         console.error(
           "Authentication failed - token may be invalid or expired"
         );
+        setMessage("Authentication Failed");
         localStorage.removeItem("accessToken");
       } else if (error.response?.status === 403) {
         console.error("Access forbidden - insufficient permissions");
+        setMessage("Access Forbidden");
+      } else {
+        setMessage("Error Updating Project");
       }
 
       setStatusPopup("error");
       setTimeout(() => {
         setStatusPopup(null);
+        setMessage("");
       }, 3000);
     }
   };
@@ -1049,7 +1083,7 @@ const Loginstatus = () => {
           <div className="bg-green-500 text-white px-4 py-3 rounded-lg shadow-lg flex items-center space-x-2 animate-slide-in">
             <CheckCircle className="w-5 h-5" />
             <span className="font-medium">
-              {serverToDelete ? 'Server Deleted Successfully' : 'Server Created Successfully'}
+              {message}
             </span>
           </div>
         </div>
@@ -1060,7 +1094,7 @@ const Loginstatus = () => {
           <div className="bg-red-500 text-white px-4 py-3 rounded-lg shadow-lg flex items-center space-x-2 animate-slide-in">
             <XCircle className="w-5 h-5" />
             <span className="font-medium">
-              {serverToDelete ? 'Failed to Delete Server' : 'Failed to Create Server'}
+              {message}
             </span>
           </div>
         </div>
