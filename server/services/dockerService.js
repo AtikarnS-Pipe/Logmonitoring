@@ -1,5 +1,6 @@
 const Docker = require('dockerode');
 const axios = require('axios');
+const LOG_ANALYSIS_CONFIG = require('../config/logAnalysisConfig');
 
 class DockerService {
   constructor() {
@@ -221,7 +222,224 @@ class DockerService {
     }
   }
 
-  analyzeLogForApiHealth(logLine) {
+  // วิเคราะห์ HTTP Status Code (วิธีที่เชื่อถือได้มากที่สุด)
+  analyzeHttpStatus(logContent, config = {}) {
+    // รูปแบบสำหรับ Nginx access log
+    // Format: IP - - [timestamp] "METHOD /path HTTP/1.1" status size "referer" "user-agent"
+    const nginxPattern = /(\S+)\s+\S+\s+\S+\s+\[[^\]]+\]\s+"(\w+)\s+([^\s]+)\s+[^"]*"\s+(\d{3})/;
+    
+    // รูปแบบสำหรับ HTTP requests ทั่วไป
+    const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s]+).*?(\d{3})/i;
+    
+    // รูปแบบสำหรับหา status code เฉยๆ
+    const statusOnlyPattern = /\b([1-5]\d{2})\b/g;
+    
+    // 1. ลอง Nginx format ก่อน
+    const nginxMatch = nginxPattern.exec(logContent);
+    if (nginxMatch) {
+      const ip = nginxMatch[1];
+      const method = nginxMatch[2].toUpperCase();
+      const path = nginxMatch[3];
+      const statusCode = parseInt(nginxMatch[4]);
+      
+      return {
+        found: true,
+        status: this.getStatusFromHttpCode(statusCode),
+        apiInfo: { method, path, statusCode, ip, logFormat: 'nginx' },
+        confidence: LOG_ANALYSIS_CONFIG.confidenceScores.httpStatus
+      };
+    }
+    
+    // 2. ลอง HTTP request ทั่วไป
+    const requestMatch = httpRequestPattern.exec(logContent);
+    if (requestMatch) {
+      const method = requestMatch[1].toUpperCase();
+      const path = requestMatch[2];
+      const statusCode = parseInt(requestMatch[3]);
+      
+      return {
+        found: true,
+        status: this.getStatusFromHttpCode(statusCode),
+        apiInfo: { method, path, statusCode, logFormat: 'standard' },
+        confidence: LOG_ANALYSIS_CONFIG.confidenceScores.httpStatus
+      };
+    }
+
+    // 3. ลองหา status code เฉยๆ
+    const statusMatches = [...logContent.matchAll(statusOnlyPattern)];
+    if (statusMatches.length > 0) {
+      const statusCode = parseInt(statusMatches[0][1]);
+      return {
+        found: true,
+        status: this.getStatusFromHttpCode(statusCode),
+        apiInfo: { statusCode, logFormat: 'status_only' },
+        confidence: LOG_ANALYSIS_CONFIG.confidenceScores.httpStatus * 0.8
+      };
+    }
+
+    return { found: false };
+  }
+
+  // วิเคราะห์ Structured JSON Logs
+  analyzeStructuredLog(logContent, config = {}) {
+    let structuredLog = null;
+    
+    try {
+      // ลองหา JSON ใน log line
+      const jsonMatch = logContent.match(/\{.*\}/);
+      if (jsonMatch) {
+        structuredLog = JSON.parse(jsonMatch[0]);
+      }
+    } catch (e) {
+      // ไม่ใช่ JSON ให้ข้ามไป
+      return null;
+    }
+
+    if (!structuredLog) return null;
+
+    // หาฟิลด์ที่เกี่ยวข้องใน JSON
+
+    // MongoDB Log Format: {"s":"I", "c":"COMMAND", ...}
+    if (structuredLog.s) {
+      const mongoLogLevel = this.getMongoDbLogLevel(structuredLog.s);
+      return {
+        status: mongoLogLevel,
+        apiInfo: {
+          level: structuredLog.s,
+          component: structuredLog.c,
+          message: structuredLog.msg,
+          logFormat: 'mongodb'
+        },
+        confidence: LOG_ANALYSIS_CONFIG.confidenceScores.structured
+      };
+    }
+
+    // Standard JSON Log Fields
+    const levelField = structuredLog.level || structuredLog.severity || structuredLog.loglevel;
+    const statusField = structuredLog.status || structuredLog.statusCode || structuredLog.status_code;
+    const messageField = structuredLog.message || structuredLog.msg;
+    
+    // ถ้ามี status code ใน JSON
+    if (statusField) {
+      const statusCode = parseInt(statusField);
+      if (!isNaN(statusCode)) {
+        return {
+          status: this.getStatusFromHttpCode(statusCode),
+          apiInfo: {
+            statusCode,
+            method: structuredLog.method,
+            path: structuredLog.path || structuredLog.url,
+            message: messageField,
+            logFormat: 'json_with_status'
+          },
+          confidence: LOG_ANALYSIS_CONFIG.confidenceScores.structured
+        };
+      }
+    }
+
+    // ถ้ามี log level ใน JSON
+    if (levelField) {
+      return {
+        status: this.getStatusFromLogLevel(levelField),
+        apiInfo: {
+          level: levelField,
+          message: messageField,
+          logFormat: 'json_with_level'
+        },
+        confidence: LOG_ANALYSIS_CONFIG.confidenceScores.structured
+      };
+    }
+
+    return null;
+  }
+
+  // วิเคราะห์ Log Level (ERROR, WARN, INFO, etc.)
+  analyzeLogLevel(logContent, config = {}) {
+    const logLevelPatterns = [
+      { pattern: /\b(ERROR|FATAL|CRITICAL)\b/i, status: 'error' },
+      { pattern: /\b(WARN|WARNING)\b/i, status: 'warning' },
+      { pattern: /\b(INFO|INFORMATION)\b/i, status: 'info' },
+      { pattern: /\b(DEBUG|TRACE)\b/i, status: 'info' },
+      { pattern: /\b(SUCCESS|OK)\b/i, status: 'healthy' }
+    ];
+
+    for (const { pattern, status } of logLevelPatterns) {
+      if (pattern.test(logContent)) {
+        return { 
+          found: true, 
+          status,
+          confidence: LOG_ANALYSIS_CONFIG.confidenceScores.logLevel
+        };
+      }
+    }
+
+    return { found: false };
+  }
+
+  // แปลง HTTP Status Code เป็น Health Status
+  getStatusFromHttpCode(statusCode) {
+    const ranges = LOG_ANALYSIS_CONFIG.httpStatusMapping.ranges;
+    
+    for (const range of ranges) {
+      if (statusCode >= range.min && statusCode <= range.max) {
+        return range.status;
+      }
+    }
+    
+    return 'info'; // default
+  }
+
+  // แปลง Log Level เป็น Health Status
+  getStatusFromLogLevel(level) {
+    const normalizedLevel = level.toUpperCase();
+    return LOG_ANALYSIS_CONFIG.logLevelMapping[normalizedLevel] || 'info';
+  }
+
+  // แปลง MongoDB Log Level เป็น Health Status
+  getMongoDbLogLevel(mongoLevel) {
+    const mongoMapping = {
+      'F': 'error',    // Fatal
+      'E': 'error',    // Error  
+      'W': 'warning',  // Warning
+      'I': 'info',     // Info
+      'D': 'info'      // Debug
+    };
+    
+    return mongoMapping[mongoLevel] || 'info';
+  }
+
+  // รูปแบบเก่า - ใช้เป็นทางเลือกสุดท้าย (Fallback Pattern Analysis)
+  analyzeWithPatterns(logContent) {
+    const patterns = {
+      error: [
+        /\b(exception|fatal|crash|failed)\b/i,
+        /connection refused/i,
+        /uncaught exception/i,
+        /stack trace/i
+      ],
+      warning: [
+        /\b(timeout|retry|slow|deprecated)\b/i
+      ],
+      healthy: [
+        /\b(started|ready|listening|connected)\b/i,
+        /server running/i
+      ]
+    };
+
+    for (const [status, patternList] of Object.entries(patterns)) {
+      if (patternList.some(pattern => pattern.test(logContent))) {
+        return { 
+          found: true, 
+          status,
+          confidence: LOG_ANALYSIS_CONFIG.confidenceScores.pattern
+        };
+      }
+    }
+
+    return { found: false };
+  }
+
+  analyzeLogForApiHealth(logLine, containerId = null) {
     // Extract Docker timestamp if present (format: 2024-01-01T12:00:00.000000000Z)
     const dockerTimestampPattern = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/;
     const dockerTimestampMatch = dockerTimestampPattern.exec(logLine);
@@ -230,95 +448,77 @@ class DockerService {
     // Remove timestamp from log line for analysis
     const logContent = dockerTimestamp ? logLine.replace(dockerTimestamp, '').trim() : logLine;
 
-    // Patterns for different types of health indicators
-    const healthPatterns = {
-      healthy: [
-        /\b200\s+OK\b/i,
-        /\b200\b/i,
-        /\b201\b/i,
-        /\b204\b/i,
-        /started/i,
-        /listening on/i,
-        /server running/i,
-        /ready to accept connections/i,
-        /health check passed/i,
-        /success/i,
-        /connected/i,
-        /✅/,
-        /🚀/
-      ],
-      warning: [
-        /\b4\d{2}\b/i, // 4xx HTTP codes แต่ไม่รวม 200
-        /slow/i,
-        /timeout/i,
-        /retry/i,
-        /\bwarning\b/i,
-        /deprecated/i,
-        /\bwarn\b/i,
-        /⚠️/
-      ],
-      error: [
-        /\b5\d{2}\b/i, // 5xx HTTP codes เท่านั้น
-        /\berror\b.*\b(exception|fatal|crash|failed)\b/i, // error ที่มีคำร่วม
-        /\bfatal\b/i,
-        /\bcrash\b/i,
-        /\bfailed\b.*\berror\b/i, // failed ที่มี error ด้วย
-        /connection refused/i,
-        /uncaught exception/i,
-        /stack trace/i,
-        /cannot connect/i,
-        /\berror\b.*\bconnection\b/i,
-        /❌/  
-      ]
-    };
+    // ลำดับการวิเคราะห์: 1. HTTP Status → 2. JSON → 3. Log Level → 4. Pattern
+    const analyses = [];
 
-    // Check for API request patterns
-    const httpRequestPattern = /(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s]+)/i;
-    const httpStatusPattern = /\b(\d{3})\b/; // number status
-    
-    let healthStatus = 'info'; // Default to 'info' instead of 'unknown' so all logs show
-    let apiInfo = null;
-
-    // Extract HTTP method and path
-    const requestMatch = httpRequestPattern.exec(logContent);
-    const statusMatch = httpStatusPattern.exec(logContent);
-
-    if (requestMatch) {
-      apiInfo = {
-        method: requestMatch[1].toUpperCase(),
-        path: requestMatch[2],
-        statusCode: statusMatch ? parseInt(statusMatch[1]) : null
-      };
+    // 1. HTTP Status Code Analysis (เชื่อถือได้มากที่สุด 90%)
+    const httpAnalysis = this.analyzeHttpStatus(logContent);
+    if (httpAnalysis.found) {
+      analyses.push({ ...httpAnalysis, priority: 1, method: 'http_status' });
     }
 
-    // Determine health status
-    for (const [status, patterns] of Object.entries(healthPatterns)) { // Object.entries() => array [seen:1] => [seen, 1] pull key for status and value for patterns
-      if (patterns.some(pattern => pattern.test(logContent))) {
-        healthStatus = status;
-        break;
+    // 2. Structured JSON Log Analysis (เชื่อถือได้ 80%)
+    const structuredAnalysis = this.analyzeStructuredLog(logContent);
+    if (structuredAnalysis) {
+      analyses.push({ ...structuredAnalysis, priority: 2, method: 'structured' });
+    }
+
+    // 3. Log Level Analysis (เชื่อถือได้ 70%)
+    const levelAnalysis = this.analyzeLogLevel(logContent);
+    if (levelAnalysis.found) {
+      analyses.push({ ...levelAnalysis, priority: 3, method: 'log_level' });
+    }
+
+    // 4. Pattern Analysis - ใช้เป็นทางเลือกสุดท้าย (เชื่อถือได้ 40%)
+    if (analyses.length === 0) {
+      const patternAnalysis = this.analyzeWithPatterns(logContent);
+      if (patternAnalysis.found) {
+        analyses.push({ ...patternAnalysis, priority: 4, method: 'pattern' });
       }
+    }
+
+    // เลือกผลการวิเคราะห์ที่ดีที่สุด (priority ต่ำสุด = ดีที่สุด)
+    let healthStatus = 'info'; // default
+    let confidence = LOG_ANALYSIS_CONFIG.confidenceScores.default;
+    let apiInfo = null;
+    let analysisMethod = 'default';
+
+    if (analyses.length > 0) {
+      const bestAnalysis = analyses.sort((a, b) => a.priority - b.priority)[0];
+      healthStatus = bestAnalysis.status;
+      confidence = bestAnalysis.confidence;
+      apiInfo = bestAnalysis.apiInfo;
+      analysisMethod = bestAnalysis.method;
     }
 
     return {
       healthStatus,
+      confidence,
       apiInfo,
       timestamp: new Date().toISOString(),
       dockerTimestamp: dockerTimestamp,
       logLine: logContent,
-      rawLog: logLine
+      rawLog: logLine,
+      containerId: containerId,
+      analysisMethod: analysisMethod
     };
-  //   {
-  // healthStatus: "healthy",
-  // apiInfo: {
-  //   method: "GET",
-  //   path: "/health",
-  //   statusCode: 200
-  // },
-  // timestamp: "2025-08-06T10:05:00.000Z",
-  // dockerTimestamp: "2025-08-06T10:01:30.123456789Z",
-  // logLine: "GET /health 200 OK",
-  // rawLog: "2025-08-06T10:01:30.123456789Z GET /health 200 OK"
-// }
+    
+    // ตัวอย่าง output:
+    // {
+    //   healthStatus: "healthy",
+    //   confidence: 0.9,
+    //   apiInfo: {
+    //     method: "GET",
+    //     path: "/health",
+    //     statusCode: 200
+    //   },
+    //   timestamp: "2025-09-14T10:05:00.000Z",
+    //   dockerTimestamp: "2025-09-14T10:01:30.123456789Z",
+    //   logLine: "GET /health 200 OK",
+    //   rawLog: "2025-09-14T10:01:30.123456789Z GET /health 200 OK",
+    //   containerId: "abc123",
+    //   analysisMethod: "http_status"
+    // }
   }
 
 

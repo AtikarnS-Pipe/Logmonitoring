@@ -1,5 +1,5 @@
 const https = require('https'); // lightweight than axios
-
+require('dotenv').config({ path: './config/.env' });
 
 async function sendDiscordAlert( serverName, stats) {
   return new Promise((resolve, reject) => {
