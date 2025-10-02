@@ -271,7 +271,7 @@ class SystemService {
       await sendDiscordAlert( serverName, stats);
       console.log('🚨 Discord alert sent:');
     } else {
-      console.log(`✅ ${serverName} is healthy`);
+      console.log(`For Discord notify, Server name: ${serverName} is healthy`);
     }
   }
 
