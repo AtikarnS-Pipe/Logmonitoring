@@ -7,6 +7,8 @@ import {
   Clock,
   Terminal,
   Star,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import multiServerAPI from "../services/api";
 import socketService from "../services/socketService";
@@ -27,6 +29,8 @@ const LogMonitoringDashboard = ({
   const [error, setError] = useState(null);
   const logContainerRef = useRef(null);
   const [filter, setFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const logsPerPage = 10;
 
   useEffect(() => {
     const currentContainerId = container.id;
@@ -85,9 +89,29 @@ const LogMonitoringDashboard = ({
         globalActiveContainer === currentContainerId
       ) {
         console.log(`✅ PROCESSING UPDATE for ${currentContainerId}`);
+        console.log("📝 Log entry details:", {
+          timestamp: data.analysis?.timestamp,
+          dockerTimestamp: data.analysis?.dockerTimestamp,
+          healthStatus: data.analysis?.healthStatus,
+          logLine: data.analysis?.logLine,
+          apiInfo: data.analysis?.apiInfo
+        });
+        
         setLogHistory((prev) => {
           const newHistory = [...prev.slice(-99), data.analysis];
           console.log(`📝 Log history updated: ${newHistory.length} entries`);
+
+          // Auto-navigate to last page when new log arrives
+          setTimeout(() => {
+            const filteredLogs = filter
+              ? newHistory.filter((log) => log.healthStatus === filter)
+              : newHistory;
+            const newTotalPages = Math.ceil(filteredLogs.length / logsPerPage);
+            if (newTotalPages > 0) {
+              setCurrentPage(newTotalPages);
+            }
+          }, 100);
+
           return newHistory;
         });
         setHealthStats(data.stats);
@@ -181,6 +205,29 @@ const LogMonitoringDashboard = ({
     return logHistory.filter((log) => log.healthStatus === filter);
   };
 
+  // Get paginated logs
+  const getPaginatedLogs = () => {
+    const filteredLogs = getFilteredLogs();
+    const startIndex = (currentPage - 1) * logsPerPage;
+    const endIndex = startIndex + logsPerPage;
+    return filteredLogs.slice(startIndex, endIndex);
+  };
+
+  // Calculate total pages
+  const totalPages = Math.ceil(getFilteredLogs().length / logsPerPage);
+
+  // Handle page change
+  const handlePageChange = (newPage) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setCurrentPage(newPage);
+    }
+  };
+
+  // Reset to page 1 when filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filter]);
+
   const handleFavoriteToggle = () => {
     onToggleFavorite(container);
   };
@@ -202,7 +249,7 @@ const LogMonitoringDashboard = ({
                 Log Monitoring Dashboard
               </h2>
               <p className="text-gray-600 dark:text-gray-300">
-              {server.name} ({server.url}) - {container.name}
+                {server.name} ({server.url}) - {container.name}
               </p>
               {/* <p className="text-sm text-gray-500 dark:text-gray-400">
                 Analyzing container logs for API health indicators
@@ -427,7 +474,7 @@ const LogMonitoringDashboard = ({
                 </p>
               </div>
             ) : (
-              getFilteredLogs().map((log, index) => (
+              getPaginatedLogs().map((log, index) => (
                 <div
                   key={`${log.timestamp}-${index}`}
                   className="mb-2 p-2 border-2 border-solid rounded-lg shadow-lg bg-neutral-100 dark:bg-gray-700 dark:border-gray-600"
@@ -510,6 +557,103 @@ const LogMonitoringDashboard = ({
               ))
             )}
           </div>
+
+          {/* Pagination Controls */}
+          {getFilteredLogs().length > logsPerPage && (
+            <div className="flex items-center justify-between px-6 py-3 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 rounded-b-lg">
+              <div className="flex items-center text-sm text-gray-700 dark:text-gray-300">
+                <span>
+                  Showing {(currentPage - 1) * logsPerPage + 1} to{" "}
+                  {Math.min(
+                    currentPage * logsPerPage,
+                    getFilteredLogs().length
+                  )}{" "}
+                  of {getFilteredLogs().length} logs
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="flex items-center px-3 py-1 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                >
+                  <ChevronLeft className="h-4 w-4 mr-1" />
+                  Previous
+                </button>
+
+                <div className="flex items-center space-x-1">
+                  {(() => {
+                    const pages = [];
+                    const maxVisiblePages = 5;
+
+                    if (totalPages <= maxVisiblePages) {
+                      // Show all pages if total is small
+                      for (let i = 1; i <= totalPages; i++) {
+                        pages.push(i);
+                      }
+                    } else {
+                      // Show smart pagination
+                      if (currentPage <= 3) {
+                        pages.push(1, 2, 3, 4, "...", totalPages);
+                      } else if (currentPage >= totalPages - 2) {
+                        pages.push(
+                          1,
+                          "...",
+                          totalPages - 3,
+                          totalPages - 2,
+                          totalPages - 1,
+                          totalPages
+                        );
+                      } else {
+                        pages.push(
+                          1,
+                          "...",
+                          currentPage - 1,
+                          currentPage,
+                          currentPage + 1,
+                          "...",
+                          totalPages
+                        );
+                      }
+                    }
+
+                    return pages.map((page, index) =>
+                      page === "..." ? (
+                        <span
+                          key={`ellipsis-${index}`}
+                          className="px-3 py-1 text-sm text-gray-500 dark:text-gray-400"
+                        >
+                          ...
+                        </span>
+                      ) : (
+                        <button
+                          key={page}
+                          onClick={() => handlePageChange(page)}
+                          className={`px-3 py-1 text-sm font-medium rounded-lg ${
+                            currentPage === page
+                              ? "bg-blue-600 text-white dark:bg-blue-500"
+                              : "text-gray-500 bg-white border border-gray-300 hover:bg-gray-100 hover:text-gray-700 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      )
+                    );
+                  })()}
+                </div>
+
+                <button
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="flex items-center px-3 py-1 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4 ml-1" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
