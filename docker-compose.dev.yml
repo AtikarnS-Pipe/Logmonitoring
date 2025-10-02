@@ -1,0 +1,78 @@
+services:
+  monitoring-mongo:
+    image: mongo:7
+    container_name: monitoring-mongo
+    restart: always
+    ports:
+      - "9073:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: monitoring_system_db
+    volumes:
+      - mongo_data:/data/db
+      - /etc/timezone:/etc/timezone:ro
+    networks:
+      - monitoring
+
+  monitoring-mongo-express:
+    image: mongo-express:latest
+    container_name: monitoring-mongo-express
+    restart: always
+    depends_on:
+      - monitoring-mongo
+    ports:
+      - "5008:8081" # ต้อง forward port
+    environment:
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_BASICAUTH_USERNAME}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_BASICAUTH_PASSWORD}
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      ME_CONFIG_MONGODB_SERVER: monitoring-mongo
+      ME_CONFIG_MONGODB_PORT: 27017
+    networks:
+      - monitoring
+  
+  monitoring-backend:
+    container_name: monitoring-backend
+    build:
+      context: ./backend
+      dockerfile: be.dockerfile.dev
+    restart: unless-stopped
+    ports:
+      - "5007:5007" # for dev
+    volumes:
+      - ./backend:/app # bind mount source:target
+      - /app/node_modules # ไม่ให้ host มา mount ทับ node_modules หายไป ให้มันอยู่ใน container
+      # - ./logs/backend:/app/logs   # log ไป host
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "curl", "-f", "${HEALTHCHECK_URL}"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Playwright Monitoring
+  playwright:
+    build:
+      context: ./pw
+      dockerfile: pw.dockerfile.dev
+    container_name: playwright
+    restart: unless-stopped
+    volumes:
+      - ./pw:/app
+      - /app/node_modules
+    networks:
+      # - conference_room
+      - monitoring
+
+volumes:
+  mongo_data:
+  logdata:
+
+networks:
+  monitoring:
+    # external: true  # ถ้าใช้ network ที่สร้างจากข้างนอก
+    name: api_monitor_monitoring

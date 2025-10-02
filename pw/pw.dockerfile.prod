@@ -1,0 +1,29 @@
+# ใช้ Node.js base image ที่รองรับ Playwright
+FROM mcr.microsoft.com/playwright:v1.40.0-jammy
+
+# ตั้ง working directory
+WORKDIR /app
+
+# Copy package.json และ package-lock.json (ถ้ามี)
+COPY package*.json ./
+
+# ติดตั้ง dependencies
+RUN npm ci --only=production
+
+# ติดตั้ง browsers สำหรับ Playwright
+RUN npx playwright install chromium
+
+# Copy source code ทั้งหมด
+COPY . .
+
+# สร้างโฟลเดอร์ storage ถ้าต้องการ
+# RUN mkdir -p storage
+
+# ตั้งค่า environment variables
+ENV HEADLESS=true
+
+# กำหนด user ที่ไม่ใช่ root สำหรับความปลอดภัย
+USER pwuser
+
+# เริ่มต้น application
+CMD ["node", "app.js"]

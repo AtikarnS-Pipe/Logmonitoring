@@ -1,0 +1,16 @@
+# Dev image สำหรับ playwright monitoring
+FROM mcr.microsoft.com/playwright:v1.40.0-jammy
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+RUN npm install -g nodemon
+
+# ติดตั้ง browser สำหรับ playwright
+RUN npx playwright install chromium
+
+ENV HEADLESS=true
+
+# bind mount ./pw:/app → test scripts sync เข้ามา
+CMD ["nodemon", "-L", "--watch", ".", "app.js"]
+# หรือจะเปลี่ยนเป็น: CMD ["npx", "playwright", "test", "--watch"]

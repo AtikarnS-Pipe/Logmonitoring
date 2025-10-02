@@ -1,0 +1,14 @@
+# Dev image สำหรับ backend
+FROM node:18-alpine
+
+# ติดตั้ง dependencies สำหรับ dev เช่น nodemon
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+RUN npm install -g nodemon
+
+# environment dev
+ENV NODE_ENV=development
+
+# bind mount ./backend:/app ใน compose จะทำให้ src โค้ด sync เข้ามา
+CMD ["nodemon", "-L", "--watch", ".", "app.js"]
