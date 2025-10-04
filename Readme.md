@@ -33,7 +33,7 @@ graph TB
     MongoDB -->|Admin Interface| MongoExpress
 
     %% Playwright connections
-    Playwright -->|Test Login<br/>Monitor Status| MSLogin
+
     Playwright -->|Send Test Results<br/>Log Data| CentralBackend
     Playwright -->|Send Alerts<br/>Error Notifications| Discord
 
@@ -58,7 +58,7 @@ graph TB
     class CentralBackend,Playwright backendStyle
     class MongoDB,MongoExpress dbStyle
     class Server1,Server2,ServerN serverStyle
-    class MSLogin,Discord externalStyle
+    class Discord externalStyle
 ```
 
 ### 🔄 การไหลของข้อมูล (Data Flow)
