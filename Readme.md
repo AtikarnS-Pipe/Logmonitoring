@@ -314,7 +314,7 @@ docker exec -it playwright sh
 - **users** - ข้อมูลผู้ใช้
 - **monitorservers** - ข้อมูล Server ที่ Monitor
 - **logmonitors** - ข้อมูล Log ที่บันทึก
-- **loginservers** - ข้อมูล Login Server
+- **loginservers** - ข้อมูล Login Server ที่ playwright จะ login
 
 ## 🔧 การพัฒนา
 
@@ -322,25 +322,17 @@ docker exec -it playwright sh
 
 ```bash
 cd backend/
-npm install
-npm run dev  # รันด้วย nodemon
+npm install # ถ้ายังไม่มี node_moldules
+node app.js  # รันด้วย nodemon
 ```
 
 ### Playwright Development
 
 ```bash
 cd pw/
-npm install
-npm run poc  # รัน Playwright tests
+npm install # ถ้ายังไม่มี node_moldules
+node app.js  # รัน Playwright tests
 ```
-
-### การเพิ่ม Features ใหม่
-
-1. **Backend**: เพิ่ม routes, controllers, models ใน `/backend`
-2. **Playwright**: เพิ่ม test cases ใน `/pw`
-3. **Database**: อัปเดต models และ migrations
-
-## 🐛 Troubleshooting
 
 ### ปัญหาที่พบบ่อย
 
