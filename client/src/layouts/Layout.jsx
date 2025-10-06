@@ -12,6 +12,7 @@ import {
   PanelRight,
   LogOut,
   ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 function Layout() {
@@ -19,9 +20,11 @@ function Layout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileDropdownOpen, setMobileDropdownOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const dropdownRef = useRef(null);
+  const mobileDropdownRef = useRef(null);
 
   useEffect(() => {
     // Load dark mode preference
@@ -44,6 +47,12 @@ function Layout() {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
+      }
+      if (
+        mobileDropdownRef.current &&
+        !mobileDropdownRef.current.contains(event.target)
+      ) {
+        setMobileDropdownOpen(false);
       }
     };
 
@@ -296,13 +305,13 @@ function Layout() {
                   sidebarCollapsed ? "left-0" : "left-0 right-0"
                 } bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 z-50`}
               >
-                <button
+                {/* <button
                   onClick={handleLogout}
                   className="w-full flex items-center space-x-3 px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Logout</span>
-                </button>
+                </button> */}
               </div>
             )}
           </div>
@@ -405,8 +414,22 @@ function Layout() {
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 md:hidden z-50 safe-area-inset-bottom shadow-lg">
-          <div className="grid grid-cols-3 h-16">
+        <div
+          className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 md:hidden z-50 safe-area-inset-bottom shadow-lg"
+          ref={mobileDropdownRef}
+        >
+          {/* Mobile Account Dropdown */}
+          {mobileDropdownOpen && (
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center space-x-3 px-4 py-3 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors duration-200 rounded-lg"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Logout</span>
+            </button>
+          )}
+
+          <div className="grid grid-cols-3 h-16" ref={mobileDropdownRef}>
             <button
               onClick={() => navigate("/dashboard")}
               className={`flex flex-col items-center justify-center space-y-1 transition-all duration-200 relative ${
@@ -444,11 +467,26 @@ function Layout() {
             </button>
 
             <button
-              onClick={handleLogout}
-              className="flex flex-col items-center justify-center space-y-1 transition-all duration-200 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 active:bg-red-50 dark:active:bg-red-900/20"
+              onClick={() => setMobileDropdownOpen(!mobileDropdownOpen)}
+              className={`flex flex-col items-center justify-center space-y-1 transition-all duration-200 relative ${
+                mobileDropdownOpen
+                  ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20"
+                  : "text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 active:bg-gray-50 dark:active:bg-gray-700"
+              }`}
             >
-              <LogOut className="h-5 w-5" />
-              <span className="text-xs font-medium">Logout</span>
+              <div className="relative flex items-center">
+                <User className="h-5 w-5" />
+                {mobileDropdownOpen ? (
+                  <ChevronUp className="h-3 w-3 ml-1" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 ml-1" />
+                )}
+                {/* Active indicator */}
+                {mobileDropdownOpen && (
+                  <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full"></div>
+                )}
+              </div>
+              <span className="text-xs font-medium">Account</span>
             </button>
           </div>
         </div>
