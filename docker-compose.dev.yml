@@ -22,7 +22,7 @@ services:
     depends_on:
       - monitoring-mongo
     ports:
-      - "5008:8081" # ต้อง forward port
+      - "5009:8081" # ต้อง forward port
     environment:
       ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_BASICAUTH_USERNAME}
       ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_BASICAUTH_PASSWORD}

@@ -385,7 +385,7 @@ async function sendDiscordImage(siteName, buffer, isError, errorMessage = '') {
 }
 
 // ✅ Enhanced cron scheduling with better logging
-cron.schedule('*/15 * * * *', () => {
+cron.schedule('*/1 * * * *', () => {
   const cronStartTime = new Date();
   console.log(`\n⏰ === CRON JOB TRIGGERED === ${cronStartTime.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}`);
   
