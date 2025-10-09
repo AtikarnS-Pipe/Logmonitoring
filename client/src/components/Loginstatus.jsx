@@ -43,6 +43,7 @@ const Loginstatus = () => {
   });
   const [emailDropdownOpen, setEmailDropdownOpen] = useState(false);
   const [emailInputType, setEmailInputType] = useState(""); // 'email' หรือ 'username'
+  const [validationError, setValidationError] = useState("");
 
   const [stats, setStats] = useState({
     total: 0,
@@ -105,29 +106,12 @@ const Loginstatus = () => {
 
   // Helper function to handle SSE data
   const handleSSEData = (rawData) => {
-    console.log("=== handleSSEData Function ===");
-    console.log("Raw data received:", rawData);
-    console.log("Raw data type:", typeof rawData);
-    console.log("Raw data length:", rawData?.length);
-    
     try {
       const data = JSON.parse(rawData);
-      console.log("Parsed JSON data:", data);
-      console.log("Data structure:", {
-        hasData: !!data.data,
-        dataType: typeof data.data,
-        isArray: Array.isArray(data.data),
-        dataLength: data.data?.length,
-        dataKeys: data.data ? Object.keys(data.data) : null
-      });
 
       // Transform backend data to component format
       if (data.data && Array.isArray(data.data)) {
-        console.log("Processing server data array:", data.data);
-        
         const transformedServers = data.data.map((server, index) => {
-          console.log(`Processing server ${index}:`, server);
-          
           const serverStatus =
             server.lastStatus === "success" ? "online" : "error";
 
@@ -144,11 +128,9 @@ const Loginstatus = () => {
                 : "Authentication failed. Click to view error logs.",
           };
           
-          console.log(`Transformed server ${index}:`, transformedServer);
           return transformedServer;
         });
 
-        console.log("All transformed servers:", transformedServers);
         setServers(transformedServers);
 
         // Calculate stats from transformed data
@@ -164,15 +146,10 @@ const Loginstatus = () => {
           failed,
         };
         
-        console.log("Calculated stats:", statsData);
         setStats(statsData);
-      } else {
-        console.log("Data format not recognized - no data.data array found");
-        console.log("Data structure received:", Object.keys(data));
       }
     } catch (error) {
-      console.error("Error parsing SSE data:", error);
-      console.error("Raw data that failed to parse:", rawData);
+      // Silently handle JSON parsing errors
     }
   };
 
@@ -181,14 +158,12 @@ const Loginstatus = () => {
     try {
       // Check if component is still mounted
       if (!isMountedRef.current) {
-        console.log("Component unmounted, skipping SSE connection");
         return;
       }
 
       // ปิด connection เก่าก่อน (ถ้ามี) - ใช้ disconnectSSE function
       const currentEventSource = eventSourceRef.current || eventSource;
       if (currentEventSource) {
-        console.log("Closing existing SSE connection before creating new one");
         disconnectSSE();
         // Wait a bit to ensure cleanup is complete
         setTimeout(() => {
@@ -201,7 +176,6 @@ const Loginstatus = () => {
 
       createNewConnection();
     } catch (error) {
-      console.error("Failed to create SSE connection:", error);
       setIsConnected(false);
     }
   };
@@ -211,48 +185,33 @@ const Loginstatus = () => {
     try {
       // Check if component is still mounted
       if (!isMountedRef.current) {
-        console.log("Component unmounted, skipping SSE connection creation");
         return;
       }
 
-      console.log("Creating new SSE connection...");
       const source = new EventSource("/backapi/login/sse");
 
       source.onopen = () => {
         if (!isMountedRef.current) {
-          console.log("Component unmounted during connection, closing...");
           source.close();
           return;
         }
-        console.log("=== SSE Connection Opened ===");
-        console.log("SSE connection opened successfully");
-        console.log("Connection timestamp:", new Date().toISOString());
         setIsConnected(true);
       };
 
       source.onmessage = (event) => {
         if (!isMountedRef.current) {
-          console.log("Component unmounted, ignoring SSE message");
           return;
         }
-        console.log("=== SSE Default Message Event ===");
-        console.log("Default message event received:", event.data);
         handleSSEData(event.data);
       };
 
       source.onerror = (error) => {
-        console.error("=== SSE Connection Error ===");
-        console.error("SSE connection error:", error);
-        console.error("Error timestamp:", new Date().toISOString());
-        console.log("SSE readyState:", source.readyState);
         setIsConnected(false);
 
         // Only reconnect if component is still mounted
         if (isMountedRef.current && eventSourceRef.current) {
           setTimeout(() => {
             if (isMountedRef.current) {
-              console.log("=== SSE Reconnection Attempt ===");
-              console.log("Attempting to reconnect SSE after 5 seconds...");
               connectSSE();
             }
           }, 5000);
@@ -262,11 +221,8 @@ const Loginstatus = () => {
       // Listen for LoginList event (the actual event from backend)
       const loginListHandler = (event) => {
         if (!isMountedRef.current) {
-          console.log("Component unmounted, ignoring LoginList event");
           return;
         }
-        console.log("=== SSE 'LoginList' Event ===");
-        console.log("LoginList event received:", event.data);
         handleSSEData(event.data);
       };
 
@@ -275,24 +231,17 @@ const Loginstatus = () => {
       // Store in both ref and state
       eventSourceRef.current = source;
       setEventSource(source);
-      console.log("SSE Connection setup completed at:", new Date().toISOString());
     } catch (error) {
-      console.error("Failed to create new SSE connection:", error);
       setIsConnected(false);
     }
   };
 
   // Cleanup SSE connection
   const disconnectSSE = () => {
-    console.log("disconnectSSE called at:", new Date().toISOString());
-    
     // Check both state and ref
     const currentEventSource = eventSourceRef.current || eventSource;
     
     if (currentEventSource) {
-      console.log("Closing existing SSE connection...");
-      console.log("EventSource readyState before close:", currentEventSource.readyState);
-      
       try {
         // Remove all event listeners before closing
         currentEventSource.onopen = null;
@@ -304,35 +253,27 @@ const Loginstatus = () => {
         
         // Close the connection
         currentEventSource.close();
-        console.log("EventSource readyState after close:", currentEventSource.readyState);
         
         // Force cleanup by setting to null immediately
         eventSourceRef.current = null;
         setEventSource(null);
         setIsConnected(false);
-        
-        console.log("SSE connection closed successfully");
       } catch (error) {
-        console.error("Error while closing SSE connection:", error);
         // Force cleanup even if error occurs
         eventSourceRef.current = null;
         setEventSource(null);
         setIsConnected(false);
       }
-    } else {
-      console.log("No SSE connection to close");
     }
   };
 
   // Initialize SSE connection and setup cleanup
   useEffect(() => {
-    console.log("Component mounted, connecting SSE...");
     isMountedRef.current = true;
     connectSSE();
 
     // Cleanup function - ทำงานเมื่อ component unmount
     return () => {
-      console.log("Component unmounting, cleaning up SSE...");
       isMountedRef.current = false;
       disconnectSSE();
     };
@@ -340,16 +281,12 @@ const Loginstatus = () => {
 
   // Monitor location changes and cleanup SSE when leaving this route
   useEffect(() => {
-    console.log("Location changed to:", location.pathname);
-    
     // If we're not on the loginstatus page anymore, cleanup SSE
     if (location.pathname !== '/dashboard/loginstatus' && !location.pathname.startsWith('/dashboard/loginstatus/')) {
-      console.log("Left loginstatus page, cleaning up SSE connection...");
       isMountedRef.current = false; // Mark as unmounted when leaving page
       disconnectSSE();
     } else if ((location.pathname === '/dashboard/loginstatus' || location.pathname.startsWith('/dashboard/loginstatus/')) && !eventSourceRef.current && !eventSource) {
       // If we're back on loginstatus page and no connection exists, reconnect
-      console.log("Back on loginstatus page, reconnecting SSE...");
       isMountedRef.current = true; // Mark as mounted when back on page
       connectSSE();
     }
@@ -359,7 +296,6 @@ const Loginstatus = () => {
   useEffect(() => {
     // Cleanup on page unload
     const handleBeforeUnload = () => {
-      console.log("Page unloading, cleaning up SSE...");
       isMountedRef.current = false;
       disconnectSSE();
     };
@@ -367,11 +303,9 @@ const Loginstatus = () => {
     // Cleanup on page visibility change (when user switches tabs)
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        console.log("Page hidden, cleaning up SSE...");
         isMountedRef.current = false;
         disconnectSSE();
       } else if (!document.hidden && (location.pathname === '/dashboard/loginstatus' || location.pathname.startsWith('/dashboard/loginstatus/'))) {
-        console.log("Page visible again on loginstatus, reconnecting SSE...");
         isMountedRef.current = true;
         setTimeout(() => {
           if (isMountedRef.current) {
@@ -383,9 +317,7 @@ const Loginstatus = () => {
 
     // Force cleanup on navigation (for cases where React Router doesn't unmount properly)
     const handlePopState = () => {
-      console.log("Navigation detected, checking if should cleanup SSE...");
       if (location.pathname !== '/dashboard/loginstatus' && !location.pathname.startsWith('/dashboard/loginstatus/')) {
-        console.log("Navigated away from loginstatus, force cleanup SSE...");
         isMountedRef.current = false;
         disconnectSSE();
       }
@@ -445,22 +377,15 @@ const Loginstatus = () => {
         },
       });
 
-      console.log("Delete response:", response.data);
-
       if (response.data.success) {
-        console.log("Server deleted successfully");
         setMessage("Server Deleted Successfully");
         setStatusPopup("success");
         setServers(prevServers => prevServers.filter(s => s.id !== serverToDelete.id));
       } else {
-        console.error("Failed to delete server:", response.data.message);
         setMessage("Failed to Delete Server");
         setStatusPopup("error");
       }
     } catch (error) {
-      console.error("Error deleting server:", error);
-      console.error("Error response:", error.response?.data);
-      console.error("Error status:", error.response?.status);
       setMessage("Error Deleting Server");
       setStatusPopup("error");
     } finally {
@@ -529,6 +454,7 @@ const Loginstatus = () => {
     });
     setEmailDropdownOpen(false);
     setEmailInputType("");
+    setValidationError("");
   };
 
   const handleFormChange = (field, value) => {
@@ -536,6 +462,29 @@ const Loginstatus = () => {
       ...prev,
       [field]: value,
     }));
+
+    // Validate username based on selected tag email type
+    if (field === "username") {
+      validateUsername(value);
+    }
+  };
+
+  const validateUsername = (username) => {
+    setValidationError("");
+    
+    if (!username) return; // Don't validate empty input
+    
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username);
+    
+    if (emailInputType === "email" || projectForm.tagEmail === 'input[name="email"]') {
+      if (!isEmail) {
+        setValidationError("Please enter a valid email address (e.g., admin@example.com)");
+      }
+    } else if (emailInputType === "username" || projectForm.tagEmail === 'input[name="username"]') {
+      if (isEmail) {
+        setValidationError("Please enter a username only (without @ symbol)");
+      }
+    }
   };
 
   const handleEmailChange = (value) => {
@@ -575,9 +524,18 @@ const Loginstatus = () => {
   };
 
   const handleConfirmProject = async () => {
+    // Check for validation errors before submitting
+    if (validationError) {
+      setMessage(validationError);
+      setStatusPopup("error");
+      setTimeout(() => {
+        setStatusPopup(null);
+        setMessage("");
+      }, 3000);
+      return;
+    }
+
     try {
-      console.log("Form data before sending:", projectForm); // Debug log
-      
       // Map frontend form data to backend expected format
       const projectData = {
         server_login_name: projectForm.projectName,
@@ -587,17 +545,16 @@ const Loginstatus = () => {
           username: projectForm.username,
           tag_pass: projectForm.tagPassword,
           password: projectForm.password,
-          submit: projectForm.tagSubmit ? `button:has-text('${projectForm.tagSubmit}') || input[type="submit"]` : '',
+          submit: projectForm.tagSubmit ? `${projectForm.tagSubmit}` : '',
         },
-        assertAfterLogin: projectForm.expectedSuccessMessage,
+        assertAfterLogin: {
+          text: projectForm.expectedSuccessMessage
+        },
       };
-
-      console.log("Project data to send:", projectData); // Debug log
 
       // Get access token from localStorage
       let accessToken =
         localStorage.getItem("accessToken") || localStorage.getItem("token");
-      console.log("Access token from localStorage:", accessToken);
 
       // Temporary: Create a dummy token for testing if none exists
       if (!accessToken) {
@@ -616,7 +573,6 @@ const Loginstatus = () => {
       });
 
       if (response.data.success) {
-        console.log("Project created successfully:", response.data.data);
         setMessage("Project Created Successfully");
         setStatusPopup("success");
         handleCloseModal();
@@ -625,7 +581,6 @@ const Loginstatus = () => {
           setMessage("");
         }, 3000);
       } else {
-        console.error("Failed to create project:", response.data.message);
         setMessage("Failed to Create Project");
         setStatusPopup("error");
         setTimeout(() => {
@@ -634,19 +589,10 @@ const Loginstatus = () => {
         }, 3000);
       }
     } catch (error) {
-      console.error(
-        "Error creating project:",
-        error.response?.data || error.message
-      );
-
       if (error.response?.status === 401) {
-        console.error(
-          "Authentication failed - token may be invalid or expired"
-        );
         setMessage("Authentication Failed");
         localStorage.removeItem("accessToken");
       } else if (error.response?.status === 403) {
-        console.error("Access forbidden - insufficient permissions");
         setMessage("Access Forbidden");
       } else {
         setMessage("Error Creating Project");
@@ -664,8 +610,6 @@ const Loginstatus = () => {
     if (!serverToDelete) return; // serverToDelete is reused as the server being edited
 
     try {
-      console.log("Edit form data:", projectForm); // Debug log
-      
       // Map frontend form data to backend expected format
       const projectData = {
         update_data: {
@@ -679,11 +623,11 @@ const Loginstatus = () => {
             password: projectForm.password,
             submit: projectForm.tagSubmit ? `button:has-text('${projectForm.tagSubmit}') || input[type="submit"]` : '',
           },
-          assertAfterLogin: projectForm.expectedSuccessMessage,
+          assertAfterLogin: {
+            text: projectForm.expectedSuccessMessage
+          },
         }
       };
-
-      console.log("Sending edit data to backend:", projectData); // Debug log
 
       // Get access token from localStorage
       let accessToken =
@@ -703,7 +647,6 @@ const Loginstatus = () => {
       });
 
       if (response.data.success) {
-        console.log("Project updated successfully:", response.data.data);
         setMessage("Project Updated Successfully");
         setStatusPopup("success");
         handleCloseEditModal();
@@ -712,7 +655,6 @@ const Loginstatus = () => {
           setMessage("");
         }, 3000);
       } else {
-        console.error("Failed to update project:", response.data.message);
         setMessage("Failed to Update Project");
         setStatusPopup("error");
         setTimeout(() => {
@@ -721,19 +663,10 @@ const Loginstatus = () => {
         }, 3000);
       }
     } catch (error) {
-      console.error(
-        "Error updating project:",
-        error.response?.data || error.message
-      );
-
       if (error.response?.status === 401) {
-        console.error(
-          "Authentication failed - token may be invalid or expired"
-        );
         setMessage("Authentication Failed");
         localStorage.removeItem("accessToken");
       } else if (error.response?.status === 403) {
-        console.error("Access forbidden - insufficient permissions");
         setMessage("Access Forbidden");
       } else {
         setMessage("Error Updating Project");
@@ -792,16 +725,16 @@ const Loginstatus = () => {
 
   const getStatusColor = (status, authenticated) => {
     if (status === "online" && authenticated) {
-      return "border-green-200 bg-green-50";
+      return "border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20";
     }
-    return "border-red-200 bg-red-50";
+    return "border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20";
   };
 
   const getMessageColor = (status, authenticated) => {
     if (status === "online" && authenticated) {
-      return "text-green-700 bg-green-100";
+      return "text-green-700 dark:text-green-300 bg-green-100 dark:bg-green-900/30";
     }
-    return "text-red-700 bg-red-100";
+    return "text-red-700 dark:text-red-300 bg-red-100 dark:bg-red-900/30";
   };
 
   return (
@@ -874,7 +807,7 @@ const Loginstatus = () => {
                           ? 'input[name="email"]'
                           : emailInputType === "username"
                           ? 'input[name="username"]'
-                          : "Start typing..."
+                          : "input..."
                       }
                     />
 
@@ -910,15 +843,28 @@ const Loginstatus = () => {
                   <label className="w-32 text-sm font-medium text-gray-700 dark:text-gray-300">
                     Username
                   </label>
-                  <input
-                    type="text"
-                    value={projectForm.username}
-                    onChange={(e) =>
-                      handleFormChange("username", e.target.value)
-                    }
-                    className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                    placeholder="admin"
-                  />
+                  <div className="flex-1">
+                    <input
+                      type="text"
+                      value={projectForm.username}
+                      onChange={(e) =>
+                        handleFormChange("username", e.target.value)
+                      }
+                      className={`w-full px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 ${
+                        validationError ? 'focus:ring-red-500 ring-1 ring-red-300' : 'focus:ring-blue-500'
+                      }`}
+                      placeholder={
+                        emailInputType === "email" || projectForm.tagEmail === 'input[name="email"]'
+                          ? "admin@example.com"
+                          : "admin"
+                      }
+                    />
+                    {validationError && (
+                      <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                        {validationError}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {/* Tag Password */}
@@ -969,7 +915,7 @@ const Loginstatus = () => {
                       handleFormChange("tagSubmit", e.target.value)
                     }
                     className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 border-0 rounded-md text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                    placeholder="e.g. Login , Sign In"
+                    placeholder="Sign In"
                   />
                 </div>
 
@@ -1256,13 +1202,13 @@ const Loginstatus = () => {
       {/* Search and Filters */}
       <div className="flex flex-col sm:flex-row gap-4 mb-6">
         <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 dark:text-gray-500 w-5 h-5" />
           <input
             type="text"
             placeholder="Search servers by name or IP..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
           />
         </div>
 
@@ -1272,7 +1218,7 @@ const Loginstatus = () => {
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               activeFilter === "all"
                 ? "bg-blue-600 text-white"
-                : "bg-white text-gray-600 border border-gray-300 hover:bg-gray-50"
+                : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700"
             }`}
           >
             All
@@ -1282,7 +1228,7 @@ const Loginstatus = () => {
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               activeFilter === "online"
                 ? "bg-blue-600 text-white"
-                : "bg-white text-gray-600 border border-gray-300 hover:bg-gray-50"
+                : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700"
             }`}
           >
             Online
@@ -1292,7 +1238,7 @@ const Loginstatus = () => {
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               activeFilter === "offline"
                 ? "bg-blue-600 text-white"
-                : "bg-white text-gray-600 border border-gray-300 hover:bg-gray-50"
+                : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700"
             }`}
           >
             Offline
@@ -1313,25 +1259,22 @@ const Loginstatus = () => {
           <div
             key={`${server.id}-${index}`}
             onClick={() => handleServerClick(server)}
-            className={`bg-white rounded-xl shadow-lg p-6 transition-all duration-200 cursor-pointer hover:shadow-lg hover:scale-[1.02] ${getStatusColor(
-              server.status,
-              server.authenticated
-            )}`}
+            className={`bg-white dark:bg-gray-800 rounded-xl shadow-lg dark:shadow-gray-700/20 p-6 border dark:border-gray-600 transition-all duration-200 cursor-pointer hover:shadow-lg hover:scale-[1.02]`}
           >
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
                 {getStatusIcon(server.status, server.authenticated)}
                 <div>
-                  <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                     {server.name}
                   </h3>
-                  <p className="text-sm text-gray-600">{server.url}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{server.url}</p>
                 </div>
               </div>
 
               <div className="flex">
                 <button
-                  className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
+                  className="p-2 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
                     window.open(server.url, "_blank");
@@ -1340,7 +1283,7 @@ const Loginstatus = () => {
                   <ExternalLink className="w-4 h-4" />
                 </button>
                 <button
-                  className="p-2 text-gray-400 hover:text-blue-600 transition-colors"
+                  className="p-2 text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleEditProject(server);
@@ -1350,7 +1293,7 @@ const Loginstatus = () => {
                   <SquarePen className="w-4 h-4" />
                 </button>
                 <button
-                  className="p-2 text-gray-400 hover:text-red-600 transition-colors"
+                  className="p-2 text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                   onClick={(e) => handleDeleteDecision(server, e)}
                   title="Delete project"
                 >
@@ -1360,7 +1303,7 @@ const Loginstatus = () => {
             </div>
 
             <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-1 text-gray-500">
+              <span className="flex items-center gap-1 text-gray-500 dark:text-gray-400">
                 <Clock className="w-4 h-4" />
                 Last check: {server.lastCheck}
               </span>
@@ -1380,13 +1323,13 @@ const Loginstatus = () => {
 
       {filteredServers.length === 0 && (
         <div className="text-center py-12">
-          <div className="text-gray-400 mb-4">
+          <div className="text-gray-400 dark:text-gray-500 mb-4">
             <Search className="w-12 h-12 mx-auto" />
           </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-2">
+          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
             No servers found
           </h3>
-          <p className="text-gray-600">
+          <p className="text-gray-600 dark:text-gray-300">
             Try adjusting your search or filter criteria.
           </p>
         </div>
