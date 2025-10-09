@@ -35,7 +35,7 @@ const Loginstatus = () => {
     projectName: "",
     url: "",
     tagEmail: "",
-    tagPassword: "",
+    tagPassword: 'input[name="password"]',
     tagSubmit: "",
     username: "",
     password: "",
@@ -576,6 +576,8 @@ const Loginstatus = () => {
 
   const handleConfirmProject = async () => {
     try {
+      console.log("Form data before sending:", projectForm); // Debug log
+      
       // Map frontend form data to backend expected format
       const projectData = {
         server_login_name: projectForm.projectName,
@@ -589,6 +591,8 @@ const Loginstatus = () => {
         },
         assertAfterLogin: projectForm.expectedSuccessMessage,
       };
+
+      console.log("Project data to send:", projectData); // Debug log
 
       // Get access token from localStorage
       let accessToken =
@@ -931,7 +935,7 @@ const Loginstatus = () => {
                   {/* input hidden เอาไว้ส่งค่า */}
                   <input
                     type="hidden"
-                    value='input[name="password"]'
+                    value={projectForm.tagPassword}
                     onChange={(e) =>
                       handleFormChange("tagPassword", e.target.value)
                     }
@@ -1145,7 +1149,7 @@ const Loginstatus = () => {
                 </span>
                 <input
                   type="hidden"
-                  value='input[name="password"]'
+                  value={projectForm.tagPassword}
                   onChange={(e) =>
                     handleFormChange("tagPassword", e.target.value)
                   }
