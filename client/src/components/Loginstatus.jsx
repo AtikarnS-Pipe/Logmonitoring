@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import ServerSummaryCards from "./ServerSummaryCards.jsx";
 import {
@@ -16,6 +16,9 @@ import {
 
 const Loginstatus = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const eventSourceRef = useRef(null);
+  const isMountedRef = useRef(true);
   const [servers, setServers] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
@@ -100,171 +103,310 @@ const Loginstatus = () => {
     }
   };
 
+  // Helper function to handle SSE data
+  const handleSSEData = (rawData) => {
+    console.log("=== handleSSEData Function ===");
+    console.log("Raw data received:", rawData);
+    console.log("Raw data type:", typeof rawData);
+    console.log("Raw data length:", rawData?.length);
+    
+    try {
+      const data = JSON.parse(rawData);
+      console.log("Parsed JSON data:", data);
+      console.log("Data structure:", {
+        hasData: !!data.data,
+        dataType: typeof data.data,
+        isArray: Array.isArray(data.data),
+        dataLength: data.data?.length,
+        dataKeys: data.data ? Object.keys(data.data) : null
+      });
+
+      // Transform backend data to component format
+      if (data.data && Array.isArray(data.data)) {
+        console.log("Processing server data array:", data.data);
+        
+        const transformedServers = data.data.map((server, index) => {
+          console.log(`Processing server ${index}:`, server);
+          
+          const serverStatus =
+            server.lastStatus === "success" ? "online" : "error";
+
+          const transformedServer = {
+            id: server.id,
+            name: server.name,
+            url: server.login_test_url,
+            status: serverStatus,
+            authenticated: server.lastStatus === "success",
+            lastCheck: formatLastCheck(server.lastUpdatedAt, serverStatus),
+            message:
+              server.lastStatus === "success"
+                ? "Authentication successful. Click to view logs."
+                : "Authentication failed. Click to view error logs.",
+          };
+          
+          console.log(`Transformed server ${index}:`, transformedServer);
+          return transformedServer;
+        });
+
+        console.log("All transformed servers:", transformedServers);
+        setServers(transformedServers);
+
+        // Calculate stats from transformed data
+        const total = transformedServers.length;
+        const normal = transformedServers.filter(
+          (s) => s.authenticated
+        ).length;
+        const failed = total - normal;
+
+        const statsData = {
+          total,
+          normal,
+          failed,
+        };
+        
+        console.log("Calculated stats:", statsData);
+        setStats(statsData);
+      } else {
+        console.log("Data format not recognized - no data.data array found");
+        console.log("Data structure received:", Object.keys(data));
+      }
+    } catch (error) {
+      console.error("Error parsing SSE data:", error);
+      console.error("Raw data that failed to parse:", rawData);
+    }
+  };
+
   // SSE connection to backend
   const connectSSE = () => {
     try {
-      const source = new EventSource("/backapi/login/sse");
+      // Check if component is still mounted
+      if (!isMountedRef.current) {
+        console.log("Component unmounted, skipping SSE connection");
+        return;
+      }
 
-      source.onopen = () => {
-        console.log("SSE connection opened");
-        console.log("Waiting for messages...");
-        console.log("EventSource readyState:", source.readyState);
-        console.log("EventSource URL:", source.url);
-        setIsConnected(true);
-      };
-
-      source.onmessage = (event) => {
-        console.log("Raw SSE event received:", event);
-        console.log("Event data:", event.data);
-        console.log("Event type:", event.type);
-
-        handleSSEData(event.data);
-      };
-
-      source.onerror = (error) => {
-        console.error("SSE connection error:", error);
-        console.log("SSE readyState:", source.readyState);
-        setIsConnected(false);
-
-        // Reconnect after 5 seconds
+      // ปิด connection เก่าก่อน (ถ้ามี) - ใช้ disconnectSSE function
+      const currentEventSource = eventSourceRef.current || eventSource;
+      if (currentEventSource) {
+        console.log("Closing existing SSE connection before creating new one");
+        disconnectSSE();
+        // Wait a bit to ensure cleanup is complete
         setTimeout(() => {
-          console.log("Attempting to reconnect SSE...");
-          connectSSE();
-        }, 5000);
-      };
-
-      // Listen for any other custom events
-      source.addEventListener("data", (event) => {
-        handleSSEData(event.data);
-      });
-
-      source.addEventListener("message", (event) => {
-        handleSSEData(event.data);
-      });
-
-      source.addEventListener("login-status", (event) => {
-        handleSSEData(event.data);
-      });
-
-      source.addEventListener("update", (event) => {
-        handleSSEData(event.data);
-      });
-
-      // Listen for ALL events
-      source.onopen = ((originalOnOpen) =>
-        function (event) {
-          originalOnOpen.call(this, event);
-          // Add universal event listener
-          const originalAddEventListener = source.addEventListener;
-          source.addEventListener = function (type, listener, options) {
-            console.log("EventSource: Adding listener for event type:", type);
-            return originalAddEventListener.call(this, type, listener, options);
-          };
-        })(source.onopen);
-
-      // Listen for LoginList event (the actual event from backend)
-      source.addEventListener("LoginList", (event) => {
-        handleSSEData(event.data);
-      });
-
-      // Debug: Log all events
-      const eventTypes = [
-        "message",
-        "data",
-        "login-status",
-        "update",
-        "ping",
-        "heartbeat",
-        "LoginList",
-      ];
-      eventTypes.forEach((eventType) => {
-        source.addEventListener(eventType, (event) => {
-          if (eventType !== "ping" && eventType !== "heartbeat") {
-            handleSSEData(event.data);
+          if (isMountedRef.current) {
+            createNewConnection();
           }
-        });
-      });
+        }, 100);
+        return;
+      }
 
-      // Helper function to handle SSE data
-      const handleSSEData = (rawData) => {
-        try {
-          const data = JSON.parse(rawData);
-
-          // Transform backend data to component format
-          if (data.data && Array.isArray(data.data)) {
-            const transformedServers = data.data.map((server) => {
-              const serverStatus =
-                server.lastStatus === "success" ? "online" : "error";
-
-              return {
-                id: server.id,
-                name: server.name,
-                url: server.login_test_url,
-                status: serverStatus,
-                authenticated: server.lastStatus === "success",
-                lastCheck: formatLastCheck(server.lastUpdatedAt, serverStatus),
-                message:
-                  server.lastStatus === "success"
-                    ? "Authentication successful. Click to view logs."
-                    : "Authentication failed. Click to view error logs.",
-              };
-            });
-
-            setServers(transformedServers);
-
-            // Calculate stats from transformed data
-            const total = transformedServers.length;
-            const normal = transformedServers.filter(
-              (s) => s.authenticated
-            ).length;
-            const failed = total - normal;
-
-            setStats({
-              total,
-              normal,
-              failed,
-            });
-          }
-        } catch (error) {
-          console.error("Error parsing SSE data:", error);
-        }
-      };
-
-      setEventSource(source);
+      createNewConnection();
     } catch (error) {
       console.error("Failed to create SSE connection:", error);
       setIsConnected(false);
     }
   };
 
+  // Separate function to create new connection
+  const createNewConnection = () => {
+    try {
+      // Check if component is still mounted
+      if (!isMountedRef.current) {
+        console.log("Component unmounted, skipping SSE connection creation");
+        return;
+      }
+
+      console.log("Creating new SSE connection...");
+      const source = new EventSource("/backapi/login/sse");
+
+      source.onopen = () => {
+        if (!isMountedRef.current) {
+          console.log("Component unmounted during connection, closing...");
+          source.close();
+          return;
+        }
+        console.log("=== SSE Connection Opened ===");
+        console.log("SSE connection opened successfully");
+        console.log("Connection timestamp:", new Date().toISOString());
+        setIsConnected(true);
+      };
+
+      source.onmessage = (event) => {
+        if (!isMountedRef.current) {
+          console.log("Component unmounted, ignoring SSE message");
+          return;
+        }
+        console.log("=== SSE Default Message Event ===");
+        console.log("Default message event received:", event.data);
+        handleSSEData(event.data);
+      };
+
+      source.onerror = (error) => {
+        console.error("=== SSE Connection Error ===");
+        console.error("SSE connection error:", error);
+        console.error("Error timestamp:", new Date().toISOString());
+        console.log("SSE readyState:", source.readyState);
+        setIsConnected(false);
+
+        // Only reconnect if component is still mounted
+        if (isMountedRef.current && eventSourceRef.current) {
+          setTimeout(() => {
+            if (isMountedRef.current) {
+              console.log("=== SSE Reconnection Attempt ===");
+              console.log("Attempting to reconnect SSE after 5 seconds...");
+              connectSSE();
+            }
+          }, 5000);
+        }
+      };
+
+      // Listen for LoginList event (the actual event from backend)
+      const loginListHandler = (event) => {
+        if (!isMountedRef.current) {
+          console.log("Component unmounted, ignoring LoginList event");
+          return;
+        }
+        console.log("=== SSE 'LoginList' Event ===");
+        console.log("LoginList event received:", event.data);
+        handleSSEData(event.data);
+      };
+
+      source.addEventListener("LoginList", loginListHandler);
+
+      // Store in both ref and state
+      eventSourceRef.current = source;
+      setEventSource(source);
+      console.log("SSE Connection setup completed at:", new Date().toISOString());
+    } catch (error) {
+      console.error("Failed to create new SSE connection:", error);
+      setIsConnected(false);
+    }
+  };
+
   // Cleanup SSE connection
   const disconnectSSE = () => {
-    if (eventSource) {
-      eventSource.close();
-      setEventSource(null);
-      setIsConnected(false);
+    console.log("disconnectSSE called at:", new Date().toISOString());
+    
+    // Check both state and ref
+    const currentEventSource = eventSourceRef.current || eventSource;
+    
+    if (currentEventSource) {
+      console.log("Closing existing SSE connection...");
+      console.log("EventSource readyState before close:", currentEventSource.readyState);
+      
+      try {
+        // Remove all event listeners before closing
+        currentEventSource.onopen = null;
+        currentEventSource.onmessage = null;
+        currentEventSource.onerror = null;
+        
+        // Remove custom event listeners
+        currentEventSource.removeEventListener("LoginList", handleSSEData);
+        
+        // Close the connection
+        currentEventSource.close();
+        console.log("EventSource readyState after close:", currentEventSource.readyState);
+        
+        // Force cleanup by setting to null immediately
+        eventSourceRef.current = null;
+        setEventSource(null);
+        setIsConnected(false);
+        
+        console.log("SSE connection closed successfully");
+      } catch (error) {
+        console.error("Error while closing SSE connection:", error);
+        // Force cleanup even if error occurs
+        eventSourceRef.current = null;
+        setEventSource(null);
+        setIsConnected(false);
+      }
+    } else {
+      console.log("No SSE connection to close");
     }
   };
 
   // Initialize SSE connection and setup cleanup
   useEffect(() => {
-    // Try to connect to SSE first
+    console.log("Component mounted, connecting SSE...");
+    isMountedRef.current = true;
     connectSSE();
 
-    // Cleanup function
+    // Cleanup function - ทำงานเมื่อ component unmount
     return () => {
+      console.log("Component unmounting, cleaning up SSE...");
+      isMountedRef.current = false;
       disconnectSSE();
     };
-  }, []);
+  }, []); // Empty dependency array - run only on mount/unmount
 
-  // Cleanup on unmount
+  // Monitor location changes and cleanup SSE when leaving this route
   useEffect(() => {
-    return () => {
+    console.log("Location changed to:", location.pathname);
+    
+    // If we're not on the loginstatus page anymore, cleanup SSE
+    if (location.pathname !== '/dashboard/loginstatus' && !location.pathname.startsWith('/dashboard/loginstatus/')) {
+      console.log("Left loginstatus page, cleaning up SSE connection...");
+      isMountedRef.current = false; // Mark as unmounted when leaving page
+      disconnectSSE();
+    } else if ((location.pathname === '/dashboard/loginstatus' || location.pathname.startsWith('/dashboard/loginstatus/')) && !eventSourceRef.current && !eventSource) {
+      // If we're back on loginstatus page and no connection exists, reconnect
+      console.log("Back on loginstatus page, reconnecting SSE...");
+      isMountedRef.current = true; // Mark as mounted when back on page
+      connectSSE();
+    }
+  }, [location.pathname]); // Run when pathname changes
+
+  // Additional cleanup mechanisms
+  useEffect(() => {
+    // Cleanup on page unload
+    const handleBeforeUnload = () => {
+      console.log("Page unloading, cleaning up SSE...");
+      isMountedRef.current = false;
       disconnectSSE();
     };
-  }, [eventSource]);
+
+    // Cleanup on page visibility change (when user switches tabs)
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        console.log("Page hidden, cleaning up SSE...");
+        isMountedRef.current = false;
+        disconnectSSE();
+      } else if (!document.hidden && (location.pathname === '/dashboard/loginstatus' || location.pathname.startsWith('/dashboard/loginstatus/'))) {
+        console.log("Page visible again on loginstatus, reconnecting SSE...");
+        isMountedRef.current = true;
+        setTimeout(() => {
+          if (isMountedRef.current) {
+            connectSSE();
+          }
+        }, 1000); // Small delay to ensure proper cleanup
+      }
+    };
+
+    // Force cleanup on navigation (for cases where React Router doesn't unmount properly)
+    const handlePopState = () => {
+      console.log("Navigation detected, checking if should cleanup SSE...");
+      if (location.pathname !== '/dashboard/loginstatus' && !location.pathname.startsWith('/dashboard/loginstatus/')) {
+        console.log("Navigated away from loginstatus, force cleanup SSE...");
+        isMountedRef.current = false;
+        disconnectSSE();
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('popstate', handlePopState);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('popstate', handlePopState);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [location.pathname]);
 
   const handleServerClick = (server) => {
+    // Clean up SSE connection before navigation
+    console.log("Navigating to loginlog, cleaning up SSE connection...");
+    disconnectSSE();
+    
     // Allow navigation for both authenticated and failed servers to view logs
     navigate("/dashboard/loginstatus/loginlog", {
       state: {
